@@ -1,8 +1,61 @@
 # Finora
 
-A local-first personal finance app for Android and iOS. Investments, SIPs, loans, spending and capital-gains tax in one place, with **no account, no server and no database**. Everything is encrypted on the phone; devices sync by exporting and importing an encrypted file.
+A local-first personal finance app for Android and iOS. Investments, SIPs, loans, spending and capital-gains tax in one place, with **no account, no server and no database**. Everything is encrypted on your device. Move between devices with an encrypted backup file, or keep an encrypted copy in your own Google Drive or Dropbox.
 
-> The previous web app (Spring Boot API + PostgreSQL + React SPA) has been retired. Its history is in git (`main` before the `mobile-local-first` branch) and [LEARNING.md](LEARNING.md).
+<p align="center">
+  <img src="docs/screenshots/home.png" width="23%" alt="Home: net worth and safe to spend" />
+  <img src="docs/screenshots/invest.png" width="23%" alt="Invest: portfolio value, XIRR and allocation" />
+  <img src="docs/screenshots/spend.png" width="23%" alt="Spend: monthly spending by category" />
+  <img src="docs/screenshots/plan.png" width="23%" alt="Plan: safe to spend and the money calendar" />
+</p>
+
+## Get started
+
+**Today Finora runs as a free web app (PWA) on iPhone, Android and desktop.** The native Android and iOS apps are built from the same code but not published yet.
+
+1. Open your Finora web address.
+   - **iPhone:** in Safari, Share → **Add to Home Screen**, then open Finora from the Home Screen. This matters: the Home Screen app keeps your data safe from Safari's clean-up.
+   - **Android:** in Chrome, menu (⋮) → **Install app** (or **Add to Home screen**), then open it from your launcher.
+   - **Desktop:** Chrome or Edge, click the install icon in the address bar (optional; it also works in a normal tab).
+2. Choose a passphrase and **save the recovery code** it shows you. Without the passphrase or the code, nobody (including us) can open your vault.
+3. Add your first data: **Invest → Import** a CAMS/KFintech or demat statement, or type "200 chai upi yesterday" in the quick-add bar.
+
+**What the web app can't do yet:** read bank SMS (Android app only), scan payment screenshots, fingerprint or Face ID unlock, and scheduled reminders. Everything else works, including import, tax, loans, planning and the cloud vault. Building the native apps from source is described in [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
+
+**Keep your data safe**
+- Settings → **Backup and sync** exports an encrypted `.finora` file. Do it regularly; Finora reminds you.
+- Optional: link **Google Drive** or **Dropbox** (web app only) to keep an encrypted copy in your own account and sync devices. On a new device choose "Open my vault from Google Drive/Dropbox".
+- Forgotten passphrase? Use the recovery code.
+
+## Ask an AI about your money (optional)
+
+Finora includes a small **MCP server** so an assistant such as Claude Desktop or Claude Code can answer questions like "How much did I spend on food in November?", "Which funds are below what I paid?" or "What is my estimated capital-gains tax this year?".
+
+- It is **read-only** and runs **on your own computer**. It opens an encrypted Finora backup in memory and never changes it.
+- **Privacy note:** whatever it returns becomes part of your chat, so it reaches the AI provider you use. It is off unless you set it up.
+
+Quick start:
+1. Export a backup from the app (Settings → Backup and sync) and save the `.finora` file on your computer.
+2. In `app/`, run `npm install`.
+3. Add this to Claude Desktop's config (`claude_desktop_config.json`), with your own paths and passphrase:
+
+```json
+{
+  "mcpServers": {
+    "finora": {
+      "command": "npx",
+      "args": ["tsx", "tools/mcp/server.ts"],
+      "cwd": "/path/to/Finora/app",
+      "env": {
+        "FINORA_FILE": "/path/to/backup.finora",
+        "FINORA_PASSPHRASE": "your vault passphrase"
+      }
+    }
+  }
+}
+```
+
+4. Restart Claude and ask a question. Setup for Claude Code, the tool list and privacy details are in [docs/MCP.md](docs/MCP.md).
 
 ---
 
@@ -54,124 +107,14 @@ A local-first personal finance app for Android and iOS. Investments, SIPs, loans
 
 ---
 
-## Architecture
+## More documents
 
-```mermaid
-flowchart TB
-  subgraph UI["ui/ — React + Tailwind screens"]
-    Tabs["Home · Invest · Spend · Loans · Plan"]
-    Sheets["Bottom-sheet forms · quick add · undo"]
-  end
-  subgraph Core["domain/ — pure TypeScript, unit-tested"]
-    Port["portfolio: FIFO lots, XIRR"]
-    Tax["tax: gains, set-off, harvesting, rules table"]
-    Loans["loans: amortization, prepay vs invest"]
-    Plan["planner: calendar, safe-to-spend, goals"]
-    Ins["insights · net-worth snapshots"]
-    Catch["catch-up: EMIs and SIPs due since last open"]
-  end
-  subgraph Capture["capture/"]
-    QA["quick-add parser"]
-    TP["screenshot and SMS text parsers"]
-    Cat["merchant categoriser"]
-  end
-  subgraph Importers["importers/"]
-    CAS["CAMS/KFintech · CDSL/NSDL (pdf.js)"]
-    Sheets2["broker and bank sheets (SheetJS)"]
-    Apply["apply: idempotent import, estimate replacement"]
-  end
-  subgraph Vault["vault/"]
-    Store["in-memory store + undo"]
-    Keys["key hierarchy · vault.bin · .finora export"]
-    Merge["schema v2 · v1 migration · merge"]
-  end
-  Market["market/ — AMFI NAVs, Yahoo prices"]
-  subgraph Platform["platform/ — Capacitor adapters"]
-    FS["Filesystem"] --- Sec["Keychain/Keystore + biometrics"] --- Dev["share · picker · HTTP · notifications · OCR · SMS"]
-  end
-  UI --> Core
-  UI --> Capture
-  UI --> Importers
-  Capture --> Core
-  Importers --> Core
-  Market --> Core
-  Core --> Vault --> Platform
-  Market --> Platform
-```
-
-### Encryption
-
-```mermaid
-flowchart LR
-  P["Passphrase"] -->|PBKDF2 310k| KP["Passphrase key"]
-  R["Recovery code"] -->|HKDF| KR["Recovery key"]
-  B["Biometrics"] --> KS["Keychain / Keystore"]
-  KP -->|wraps| DEK["Data key (random AES-256)"]
-  KR -->|wraps| DEK
-  KS -->|holds a copy of| DEK
-  DEK -->|encrypts| V[("vault.bin + vault.bin.bak")]
-  E["Export passphrase"] -->|PBKDF2| X[(".finora file")]
-```
-
-Autosave only uses the data key, so saves are instant. Writes are crash-safe (temp file, then rename, keeping the previous copy). Old `.enc` files from the web app open directly and are upgraded.
-
-### Sync
-
-Export a `.finora` file through the share sheet and import it on the other phone. Records are matched by id; the newer edit wins, deletions travel as markers, and automatically generated records (EMIs, SIP installments, snapshots, imported transactions) have deterministic ids so they never double up.
-
----
-
-## Project layout
-
-```
-app/
-  src/domain/      money, dates, portfolio, xirr, loans, sips, tax/, planner/, insights, catch-up
-  src/vault/       schema, crypto, store, session, migrate, merge
-  src/importers/   pdf text, CAS parsers, sheets, apply
-  src/capture/     quick add, categoriser, screenshot/SMS parsers
-  src/market/      AMFI and Yahoo
-  src/reports/     Excel, Schedule 112A, emergency PDF
-  src/platform/    Capacitor plugin adapters
-  src/ui/          screens and components
-  android/         native Android project (includes SmsReaderPlugin.java)
-  ios/             native iOS project (includes TextRecognizerPlugin.swift, Swift Package Manager)
-  api/             Vercel Functions relaying AMFI/Yahoo prices for the PWA only
-```
-
----
-
-## Development
-
-Prerequisites: Node 22, plus Android Studio (JDK 21) for Android and Xcode 16+ for iOS.
-
-```bash
-cd app
-npm install
-npm run dev          # browser preview at http://localhost:5173 (no biometrics/OCR/SMS; NAV fetch blocked by CORS)
-npm test             # 79 unit tests: domain, vault crypto, importers, capture
-npm run lint && npm run typecheck
-npm run android      # build, sync and open Android Studio
-npm run ios          # build, sync and open Xcode
-npm run build:pwa    # installable web app in dist-pwa/, deployed on Vercel (see docs/PWA.md)
-```
-
-### Before publishing
-
-- **App id**: `app.finora.mobile` in `app/capacitor.config.ts`; change it before the first store upload.
-- **SMS**: `READ_SMS` needs Google Play's Permissions Declaration. To ship without SMS capture, remove that line from `AndroidManifest.xml` (the From SMS button then reports that permission is unavailable; hide it in `Spend.tsx` too).
-- **Icons and splash**: still the Capacitor defaults.
-- **Tax rules** live in `app/src/domain/tax/rules.ts`; append a rule when a Budget changes rates.
-- **Backups**: Android OS backup is disabled for the vault. On iOS, the encrypted vault is part of the normal device backup.
-
----
-
-## Plans
-
-- [Test plan](docs/TESTING.md): device tests, real-statement accuracy, betas, exit criteria
-- [PWA plan](docs/PWA.md): free iPhone and desktop version from the same code
-- [Release plan](docs/RELEASE.md): costs, timeline, store checklists
-
----
+- [Architecture](docs/ARCHITECTURE.md): layers, encryption, sync, project layout
+- [Development](docs/DEVELOPMENT.md): running, testing, building, publishing
+- [MCP server](docs/MCP.md): ask an AI about your finances, read-only
+- [Web app (PWA)](docs/PWA.md): free iPhone and desktop version, cloud vault setup
+- [Test plan](docs/TESTING.md) · [Release plan](docs/RELEASE.md)
+- [LEARNING.md](LEARNING.md): lessons from building it
 
 ## License
 

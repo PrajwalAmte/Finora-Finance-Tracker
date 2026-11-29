@@ -14,7 +14,8 @@
     "android": "npm run cap:sync && cap open android",
     "ios": "npm run cap:sync && cap open ios",
     "build:pwa": "tsc -p tsconfig.app.json --noEmit && vite build --mode pwa",
-    "preview:pwa": "vite preview --mode pwa --outDir dist-pwa --port 4173"
+    "preview:pwa": "vite preview --mode pwa --outDir dist-pwa --port 4173",
+    "mcp": "tsx tools/mcp/server.ts"
   },
   "dependencies": {
     "@aparajita/capacitor-biometric-auth": "^10.0.0",
@@ -52,6 +53,7 @@
   "devDependencies": {
     "@capacitor/cli": "^8.6.0",
     "@eslint/js": "^9.9.1",
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "@types/node": "^22.20.5",
     "@types/react": "^18.3.5",
     "@types/react-dom": "^18.3.0",
@@ -63,12 +65,14 @@
     "globals": "^15.9.0",
     "postcss": "^8.4.35",
     "tailwindcss": "^3.4.1",
+    "tsx": "^4.23.15",
     "typescript": "5.9",
     "typescript-eslint": "^8.72.1",
     "vite": "^7.3.7",
     "vite-plugin-pwa": "^2.0.0",
     "vitest": "^5.0.5",
-    "workbox-window": "^7.4.1"
+    "workbox-window": "^7.4.1",
+    "zod": "^4.6.7"
   },
   "engines": {
     "node": "22.x"
