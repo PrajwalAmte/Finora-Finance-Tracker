@@ -8,6 +8,7 @@ import { create, live, touch } from '../../domain/records';
 import type { Owner } from '../../domain/types';
 import { session } from '../../vault/session';
 import { biometryAvailable } from '../../platform/secure';
+import { PasskeyCancelled, passkeySupport } from '../../platform/passkey';
 import { requestReminderPermission, shareFile } from '../../platform/device';
 import { smsSupported } from '../../platform/capture';
 import { capabilities, isNative, platform, storageStatus } from '../../platform/device';
@@ -98,6 +99,26 @@ export default function SettingsPage() {
 
   useEffect(() => { biometryAvailable().then(setBio); }, []);
 
+  // Web app: Face ID / fingerprint through a passkey. Kept per device, not in synced settings.
+  const [passkey, setPasskey] = useState<{ supported: boolean; on: boolean }>({ supported: false, on: false });
+  useEffect(() => {
+    Promise.all([passkeySupport(), session.hasPasskey()]).then(([supported, on]) => setPasskey({ supported: supported || on, on }));
+  }, []);
+  const togglePasskey = async (on: boolean) => {
+    try {
+      if (on) {
+        await session.enablePasskey();
+        toast.success('Face ID / fingerprint unlock is on for this device');
+      } else {
+        await session.disablePasskey();
+        toast.info('Turned off. You can delete the "Finora" passkey from your password manager too.');
+      }
+      setPasskey(p => ({ ...p, on }));
+    } catch (e) {
+      if (!(e instanceof PasskeyCancelled)) toast.error((e as Error).message);
+    }
+  };
+
   const toggleBio = async (on: boolean) => {
     if (on) {
       if (await session.enableBiometric()) setSettings(store, { biometricEnabled: true });
@@ -139,6 +160,10 @@ export default function SettingsPage() {
       <Section title="Security">
         <List>
           {bio.available && <Toggle checked={s.biometricEnabled} onChange={toggleBio} label={`Unlock with ${bio.label}`} />}
+          {passkey.supported && (
+            <Toggle checked={passkey.on} onChange={togglePasskey} label="Unlock with Face ID or fingerprint"
+              description="Saves a passkey for Finora in your password manager. Your passphrase and recovery code keep working." />
+          )}
           <div className="px-4 py-3">
             <SelectField label="Lock automatically" value={String(s.autoLockMinutes)} onChange={v => setSettings(store, { autoLockMinutes: Number(v) })}
               options={[{ value: '0', label: 'Immediately when I leave' }, { value: '1', label: 'After 1 minute' }, { value: '2', label: 'After 2 minutes' }, { value: '5', label: 'After 5 minutes' }, { value: '15', label: 'After 15 minutes' }]} />

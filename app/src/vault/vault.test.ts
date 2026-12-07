@@ -121,3 +121,15 @@ describe('merge', () => {
     expect(once.totals).toEqual({ added: 0, updated: 0, deleted: 0, keptLocal: 0 });
   });
 });
+
+describe('passkey wrap', () => {
+  it('unwraps the data key only with the same secret and purpose', async () => {
+    const { wrapWithSecret, unwrapWithSecret, randomBytes: rnd } = await import('./crypto');
+    const dataKey = rnd(32);
+    const secret = rnd(32);
+    const w = await wrapWithSecret(dataKey, secret, 'finora-passkey-v1');
+    expect(Array.from(await unwrapWithSecret(w, secret, 'finora-passkey-v1'))).toEqual(Array.from(dataKey));
+    await expect(unwrapWithSecret(w, rnd(32), 'finora-passkey-v1')).rejects.toThrow('passkey');
+    await expect(unwrapWithSecret(w, secret, 'other-purpose')).rejects.toThrow();
+  });
+});

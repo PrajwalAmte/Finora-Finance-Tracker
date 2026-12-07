@@ -20,7 +20,7 @@ A local-first personal finance app for Android and iOS. Investments, SIPs, loans
 2. Choose a passphrase and **save the recovery code** it shows you. Without the passphrase or the code, nobody (including us) can open your vault.
 3. Add your first data: **Invest → Import** a CAMS/KFintech or demat statement, or type "200 chai upi yesterday" in the quick-add bar.
 
-**What the web app can't do yet:** read bank SMS (Android app only), scan payment screenshots, fingerprint or Face ID unlock, and scheduled reminders. Everything else works, including import, tax, loans, planning and the cloud vault. Building the native apps from source is described in [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
+**What the web app can't do yet:** read bank SMS (Android app only), scan payment screenshots, and scheduled reminders. **Face ID / fingerprint unlock** works through a passkey: turn it on in Settings → Security (iOS 18+, Android Chrome, current desktop browsers). Everything else works, including import, tax, loans, planning and the cloud vault. Building the native apps from source is described in [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 
 **Keep your data safe**
 - Settings → **Backup and sync** exports an encrypted `.finora` file. Do it regularly; Finora reminds you.

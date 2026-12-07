@@ -156,6 +156,30 @@ export async function createKeyring(passphrase: string, iterations = PBKDF2_ITER
   return { keyring, dataKey, recoveryCode: formatRecoveryCode(recovery) };
 }
 
+/**
+ * A copy of the data key wrapped by a device secret that is not a passphrase, e.g. the output of a
+ * passkey's PRF extension. The secret already has full entropy, so HKDF is enough.
+ */
+export interface DeviceWrap {
+  salt: string;
+  iv: string;
+  ct: string;
+}
+
+export async function wrapWithSecret(dataKey: Bytes, secret: Bytes, info: string): Promise<DeviceWrap> {
+  const salt = randomBytes(SALT_LEN);
+  const { iv, ct } = await seal(await hkdfKey(secret, salt, info), dataKey);
+  return { salt: toB64(salt), iv: toB64(iv), ct: toB64(ct) };
+}
+
+export async function unwrapWithSecret(w: DeviceWrap, secret: Bytes, info: string): Promise<Bytes> {
+  try {
+    return await open(await hkdfKey(secret, fromB64(w.salt), info), fromB64(w.iv), fromB64(w.ct));
+  } catch {
+    throw new WrongSecretError('passkey');
+  }
+}
+
 export class WrongSecretError extends Error {
   constructor(what: string) {
     super(`That ${what} is not correct`);
