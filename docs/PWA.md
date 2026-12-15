@@ -10,20 +10,20 @@ A Progressive Web App built from the same `app/` code: installed from Safari/Chr
 
 | Feature | Native app | PWA | Notes |
 |---|---|---|---|
-| Vault, encryption, autosave | ✅ | ✅ | WebCrypto is identical; files go to IndexedDB (the Filesystem plugin's web fallback, already used by `npm run dev`) |
-| Unlock | Passphrase, Face ID / fingerprint, recovery code | Passphrase, recovery code | Passkey unlock possible later (see below) |
-| Statement import (PDF/Excel/CSV) | ✅ | ✅ | Same parsers; file input instead of the native picker |
-| Bank statement import | ✅ | ✅ | |
-| Quick add, categories, undo | ✅ | ✅ | |
-| Tax, XIRR, loans, simulator, goals, calendar, insights | ✅ | ✅ | Pure TypeScript |
+| Vault, encryption, autosave | Yes | Yes | WebCrypto is identical; files go to IndexedDB (the Filesystem plugin's web fallback, already used by `npm run dev`) |
+| Unlock | Passphrase, Face ID / fingerprint, recovery code | Passphrase, recovery code, Face ID / fingerprint via passkey | Passkey needs iOS 18+, Android Chrome with Google Password Manager, or current desktop Chrome/Safari |
+| Statement import (PDF/Excel/CSV) | Yes | Yes | Same parsers; file input instead of the native picker |
+| Bank statement import | Yes | Yes | |
+| Quick add, categories, undo | Yes | Yes | |
+| Tax, XIRR, loans, simulator, goals, calendar, insights | Yes | Yes | Pure TypeScript |
 | Export / import backup | Share sheet | Web Share (iOS/Android) or download (desktop) | |
-| Cloud vault (Google Drive / Dropbox) | — | ✅ optional | Encrypted copy in the user's own cloud; keeps devices in sync. See *Cloud vault* below |
-| Excel report, emergency PDF, 112A CSV | ✅ | ✅ | |
+| Cloud vault (Google Drive / Dropbox) | No | Yes, optional | Encrypted copy in the user's own cloud; keeps devices in sync. See *Cloud vault* below |
+| Excel report, emergency PDF, 112A CSV | Yes | Yes | |
 | NAV and stock price refresh | Direct | Via the app's own `/api` functions | AMFI and Yahoo send no CORS headers, so a browser cannot fetch them (checked) |
 | Payment screenshot → expense | Vision / ML Kit | Optional | Tesseract.js on-device: works, but ~10 MB download and less accurate |
-| Bank SMS | Android: reads SMS; iPhone: Shortcuts | ❌ | iOS opens links from Shortcuts in Safari, not in the installed web app, and the two have separate storage |
-| EMI/SIP reminders | Local notifications | ❌ | The web has no scheduled local notifications; push would need a server |
-| Screenshot blocking, app-switcher blur | ✅ | ❌ | Not available to web pages |
+| Bank SMS | Android: reads SMS; iPhone: Shortcuts | No | iOS opens links from Shortcuts in Safari, not in the installed web app, and the two have separate storage |
+| EMI/SIP reminders | Local notifications | No | The web has no scheduled local notifications; push would need a server |
+| Screenshot blocking, app-switcher blur | Yes | No | Not available to web pages |
 
 ## Price refresh in the PWA (decided: Vercel Functions)
 
@@ -40,9 +40,15 @@ Safari can delete a website's data after 7 days without a visit, but **web apps 
 - nag for an encrypted export weekly instead of monthly;
 - show a one-line warning that deleting the web app deletes its data.
 
-## Passkey unlock (later, optional)
+## Passkey unlock (built)
 
-iOS 18+ Safari supports the WebAuthn **PRF** extension with iCloud Keychain passkeys, which can produce a stable secret to wrap the vault's data key, just as Face ID does in the native app. Reports show bugs in cross-device flows and a changed-output problem on some versions, so it would be an *extra* wrapper only: the passphrase and recovery code still open the vault, so a PRF failure can never lock anyone out. Ship v1 without it.
+Settings → Security → **Unlock with Face ID or fingerprint** saves a passkey named "Finora" in iCloud Keychain or Google Password Manager. The passkey's WebAuthn **PRF** extension returns the same 32 secret bytes after every Face ID or fingerprint check; Finora uses them (through HKDF) to unwrap a copy of the vault's data key kept in `passkey.json` on that device only. No server is involved and nothing about it is synced or exported.
+
+- The passphrase and recovery code keep working, so a passkey problem can never lock anyone out.
+- It is per device: turn it on separately on each phone or computer. Erasing the vault or setting up another vault removes the copy.
+- On opening, the lock screen asks for Face ID straight away; if the browser refuses an automatic prompt, the button under the logo does it with one tap.
+- Code: `src/platform/passkey.ts` (WebAuthn calls), `VaultSession.enablePasskey / unlockWithPasskey` in `src/vault/session.ts`.
+- Checked in Chrome with a virtual PRF authenticator (enable, cold start opens with no passphrase, deleted passkey falls back to passphrase, turn off). Still to check on a real iPhone.
 
 ---
 
@@ -131,4 +137,10 @@ The secret is needed because Google only gives long-lived refresh tokens to apps
 5. New Dropbox apps start in *development* status, which allows a limited number of linked users (shown in the app console); that is enough for personal and family use. Apply for production status if you need more.
 
 Leave a variable empty to hide that provider. For local testing put the same `VITE_*` values in `app/.env.local` (git-ignored) and `GOOGLE_CLIENT_SECRET` in your shell when running `npm run dev`.
+
+## Browser requirements
+
+- The app itself needs iOS 15.4+ / a current Chrome, Edge or Firefox.
+- **PDF import needs iOS 17.4+** (the PDF reader uses `Promise.withResolvers`). Older iPhones get a clear message; they can import on another device and move data with a backup file. Excel/CSV imports work on all supported versions.
+- Settings shows the build time at the bottom. A home-screen web app keeps its old build until you tap **Update** in the "new version" banner or fully close it from the app switcher.
 

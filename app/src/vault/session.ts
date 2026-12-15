@@ -3,9 +3,11 @@ import { nowStamp } from '../domain/dates';
 import type { VaultData } from '../domain/types';
 import * as files from '../platform/files';
 import * as secure from '../platform/secure';
+import { evaluatePasskey, registerPasskey } from '../platform/passkey';
 import {
   changePassphrase, createKeyring, decryptExport, decryptVault, encryptExport, encryptVault, fromB64,
-  importDataKey, newRecoveryCode, toB64, unlockWithPassphrase, unlockWithRecovery, type Keyring,
+  importDataKey, newRecoveryCode, toB64, unlockWithPassphrase, unlockWithRecovery, unwrapWithSecret, wrapWithSecret,
+  type DeviceWrap, type Keyring,
 } from './crypto';
 import { emptyVault, normalize } from './schema';
 import { toCurrent } from './migrate';
@@ -14,6 +16,15 @@ const KEYRING = 'keyring.json';
 const VAULT = 'vault.bin';
 /** Device-only secrets (cloud sign-in tokens), encrypted with the data key. Never synced or exported. */
 const DEVICE_SECRETS = 'device.bin';
+/** Web app only: the data key wrapped by a passkey's PRF output. Device-only, never synced or exported. */
+const PASSKEY = 'passkey.json';
+const PASSKEY_INFO = 'finora-passkey-v1';
+
+interface PasskeyFile extends DeviceWrap {
+  version: 1;
+  credentialId: string;
+  prfSalt: string;
+}
 
 type Bytes = Uint8Array<ArrayBuffer>;
 
@@ -73,6 +84,8 @@ export class VaultSession {
   /** Create a new vault. Returns the recovery code, which is shown once and never stored. */
   async create(passphrase: string, ownerName: string, initial?: VaultData): Promise<{ data: VaultData; recoveryCode: string }> {
     const { keyring, dataKey, recoveryCode } = await createKeyring(passphrase);
+    // A passkey left from an earlier vault cannot open this one.
+    await files.removeFile(PASSKEY);
     await files.writeAtomic(KEYRING, JSON.stringify(keyring));
     this.keyring = keyring;
     this.rawKey = dataKey;
@@ -107,6 +120,34 @@ export class VaultSession {
 
   async disableBiometric(): Promise<void> {
     await secure.clearDataKey();
+  }
+
+  // ── Passkey unlock (web app's Face ID / fingerprint) ─────────────────────
+
+  async hasPasskey(): Promise<boolean> {
+    return files.exists(PASSKEY);
+  }
+
+  /** Create a passkey and keep a copy of the data key that only it can open. */
+  async enablePasskey(): Promise<void> {
+    if (!this.rawKey) throw new Error('Vault is locked');
+    const { credentialId, salt, secret } = await registerPasskey();
+    const file: PasskeyFile = { version: 1, credentialId, prfSalt: salt, ...(await wrapWithSecret(this.rawKey, secret, PASSKEY_INFO)) };
+    await files.writeAtomic(PASSKEY, JSON.stringify(file));
+  }
+
+  /** Throws PasskeyCancelled when the person dismisses the prompt. */
+  async unlockWithPasskey(): Promise<VaultData> {
+    const text = await files.readText(PASSKEY);
+    if (!text) throw new Error('Passkey unlock is not set up on this device');
+    const file = JSON.parse(text) as PasskeyFile;
+    const secret = await evaluatePasskey(file.credentialId, file.prfSalt);
+    return this.useKey(await unwrapWithSecret(file, secret, PASSKEY_INFO));
+  }
+
+  /** Forget this device's passkey copy. The passkey itself stays in the password manager until deleted there. */
+  async disablePasskey(): Promise<void> {
+    await files.removeFile(PASSKEY);
   }
 
   async changePassphrase(current: string, next: string): Promise<void> {
@@ -196,6 +237,7 @@ export class VaultSession {
     const key = await importDataKey(raw);
     const data = toCurrent(JSON.parse(await decryptVault(key, vault)), deviceId);
     data.meta = { ...data.meta, deviceId };
+    await files.removeFile(PASSKEY);
     await files.writeAtomic(KEYRING, JSON.stringify(keyring));
     this.keyring = keyring;
     this.rawKey = raw;
@@ -232,7 +274,7 @@ export class VaultSession {
     this.rawKey = null;
     this.keyring = null;
     await secure.clearDataKey();
-    for (const name of [KEYRING, VAULT, `${VAULT}.bak`, `${VAULT}.tmp`, DEVICE_SECRETS]) await files.removeFile(name);
+    for (const name of [KEYRING, VAULT, `${VAULT}.bak`, `${VAULT}.tmp`, DEVICE_SECRETS, PASSKEY]) await files.removeFile(name);
   }
 }
 

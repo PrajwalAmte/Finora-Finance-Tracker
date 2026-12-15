@@ -10,21 +10,50 @@ type PdfJs = typeof import('pdfjs-dist');
 
 let pdfjsPromise: Promise<PdfJs> | null = null;
 
-/** Load pdf.js lazily: it is large and only needed when the user imports a PDF. */
+/**
+ * Load pdf.js lazily: it is large and only needed when the user imports a PDF.
+ *
+ * This is the "legacy" build on purpose. It bundles polyfills for newer JavaScript features
+ * (Uint8Array.toHex, Math.sumPrecise, Map.getOrInsert…). The regular build assumes a very recent
+ * browser and fails on every PDF elsewhere with errors like "toHex is not a function", which is
+ * what an older iPhone or Android WebView hits.
+ */
 async function loadPdfJs(): Promise<PdfJs> {
   if (!pdfjsPromise) {
     pdfjsPromise = (async () => {
-      if (import.meta.env.MODE === 'test') {
-        // Tests run in Node, which needs the legacy build and no worker.
-        return (await import('pdfjs-dist/legacy/build/pdf.mjs')) as unknown as PdfJs;
+      const pdfjs = (await import('pdfjs-dist/legacy/build/pdf.mjs')) as unknown as PdfJs;
+      // Tests run in Node, where pdf.js uses its built-in fake worker.
+      if (import.meta.env.MODE !== 'test') {
+        const worker = await import('pdfjs-dist/legacy/build/pdf.worker.min.mjs?url');
+        pdfjs.GlobalWorkerOptions.workerSrc = worker.default;
       }
-      const pdfjs = await import('pdfjs-dist');
-      const worker = await import('pdfjs-dist/build/pdf.worker.min.mjs?url');
-      pdfjs.GlobalWorkerOptions.workerSrc = worker.default;
       return pdfjs;
     })();
   }
   return pdfjsPromise;
+}
+
+/**
+ * Read a page's text items with a plain stream reader. pdf.js's own `page.getTextContent()` loops
+ * with `for await … of` over the stream, and Safari on many iPhones cannot iterate a ReadableStream
+ * that way: it fails with "undefined is not a function".
+ */
+async function readTextItems(page: { streamTextContent(): ReadableStream<{ items: unknown[] }> }): Promise<TextItem[]> {
+  const reader = page.streamTextContent().getReader();
+  const items: TextItem[] = [];
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    items.push(...(value.items as TextItem[]));
+  }
+  return items;
+}
+
+/** The worker and library need `Promise.withResolvers` (iOS 17.4 and newer, current Android Chrome). */
+function assertSupported(): void {
+  if (typeof (Promise as { withResolvers?: unknown }).withResolvers !== 'function') {
+    throw new ImportError('PDF import needs a newer phone software version (iOS 17.4 or later). Update iOS, or import the statement on another device and move your data with a backup file.', 'UNREADABLE');
+  }
 }
 
 /**
@@ -33,6 +62,7 @@ async function loadPdfJs(): Promise<PdfJs> {
  * double spaces so column boundaries survive.
  */
 export async function extractPdfLines(bytes: Uint8Array, password?: string): Promise<string[]> {
+  assertSupported();
   const pdfjs = await loadPdfJs();
   const task = pdfjs.getDocument({ data: new Uint8Array(bytes), password: password || undefined, useSystemFonts: false, verbosity: 0 });
   let doc;
@@ -52,8 +82,7 @@ export async function extractPdfLines(bytes: Uint8Array, password?: string): Pro
   try {
     for (let p = 1; p <= doc.numPages; p++) {
       const page = await doc.getPage(p);
-      const content = await page.getTextContent();
-      const items = (content.items as TextItem[]).filter(i => typeof i.str === 'string' && i.str.trim() !== '');
+      const items = (await readTextItems(page)).filter(i => typeof i.str === 'string' && i.str.trim() !== '');
       const rows: { y: number; items: TextItem[] }[] = [];
       for (const item of items) {
         const y = item.transform[5];

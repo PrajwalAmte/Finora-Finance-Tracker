@@ -57,7 +57,7 @@ describe('parseMfCas (CAMS/KFintech)', () => {
 
   it('flags a history that does not reach the closing balance', () => {
     expect(res.holdings[1].historyMismatch).toBe(true);
-    expect(res.warnings.join(' ')).toContain('Parag Parikh');
+    expect(res.warnings.join(' ')).toContain('1 of 2 funds were bought before that');
   });
 
   it('is chosen automatically for CAMS statements', () => {
@@ -107,6 +107,18 @@ describe('broker holdings sheets', () => {
       ['INFY', 'INE009A01021', 'STOCK', '25', '1500', '1810'],
       ['NIFTYBEES', 'INF204KB14I2', 'ETF', '100', '240.5', '270'],
     ]);
+  });
+
+  it('derives cost and price from invested/current value totals (Groww mutual-fund export)', () => {
+    const csv = new TextEncoder().encode([
+      'Name,Mobile', 'Holding summary,', '',
+      'Scheme Name,AMC,Category,Folio No.,Units,Invested Value,Current Value,Returns',
+      'Quant Small Cap Fund Direct Plan Growth,Quant Mutual Fund,Equity,51085752323,131.135,39998.08,39042.04,-956.04',
+    ].join('\n'));
+    const [h] = parseHoldingsSheet(csv).holdings;
+    expect(h).toMatchObject({ type: 'MUTUAL_FUND', units: '131.135', folio: '51085752323', amc: 'Quant Mutual Fund' });
+    expect(Number(h.avgCost) * 131.135).toBeCloseTo(39998.08, 0);
+    expect(Number(h.price) * 131.135).toBeCloseTo(39042.04, 0);
   });
 
   it('reads CSV and merges the same security across accounts', () => {
@@ -203,5 +215,128 @@ describe('PDF text extraction', () => {
     const res = await parseInvestmentStatement(pdf(['CDSL Consolidated Account Statement', 'INE002A01018  RELIANCE INDUSTRIES LTD  10.000  29,500.00']));
     expect(res.holdings[0].isin).toBe('INE002A01018');
     await expect(parseInvestmentStatement(new Uint8Array([1, 2, 3]))).rejects.toBeInstanceOf(ImportError);
+  });
+});
+
+// Shape of a real CAMS "period" statement (1 Apr to 1 Nov): a wrapped scheme name, a fund house
+// heading without "Mutual Fund", opening balances, and a folio with no transactions in the period.
+const PERIOD_STATEMENT = [
+  'Consolidated Account Statement',
+  '01-Apr-2025 To 01-Nov-2026',
+  'ICICI Prudential Mutual Fund',
+  'Folio No: 1234567 / 99  PAN: ABCDE1234F  KYC: OK PAN: OK',
+  'Jane Doe',
+  'P9999-ICICI Prudential Large Cap Fund (erstwhile Bluechip Fund) - Direct Plan - Growth (formerly ICICI Prudential Focused Bluechip Equity  Registrar : CAMS',
+  'Fund) (Non-Demat) - ISIN: INF109K016L0(Advisor: DIRECT)',
+  'Opening Unit Balance: 100.000',
+  '05-Apr-2025 SIP Purchase - Instalment 10/120 - DIRECT  5,000.00  50.000  100.00  150.000',
+  '05-Apr-2025 *** Stamp Duty ***  0.25',
+  'Page 2 of 4',
+  'Consolidated Account Statement',
+  '01-Apr-2025 To 01-Nov-2026',
+  'Date  Transaction  Amount  Units  Price  Unit',
+  'Closing Unit Balance: 150.000  NAV on 31-Oct-2026: INR 120.00  Total Cost Value: 15,000.00  Market Value on 31-Oct-2026: INR 18,000.00',
+  'Current: Entry Load - NIL for all transactions, including, SIP / STPs accepted by the Fund.',
+  'Folio No: 7654321 / 9  PAN: ABCDE1234F  KYC: OK PAN: OK',
+  'Jane Doe',
+  'P1234-ICICI Prudential Healthcare Fund - Direct Plan - Growth (Non-Demat) - ISIN: INF109KC1GH2(Advisor: DIRECT)  Registrar : CAMS',
+  'Opening Unit Balance: 200.000',
+  '*** No transactions during this statement period ***',
+  'Closing Unit Balance: 200.000  NAV on 31-Oct-2026: INR 50.00  Total Cost Value: 8,000.00  Market Value on 31-Oct-2026: INR 10,000.00',
+  'Quant MF',
+  'Folio No: 99999999999 / 9  PAN: ABCDE1234F  PAN: OK',
+  'JANE DOE',
+  '999IBDGG-quant Small Cap Fund - Direct Plan (Demat) - ISIN: INF966L01689(Advisor: INZ000031633)  Registrar :',
+  'KFINTECH',
+  'Opening Unit Balance: 0.000',
+  '05-Apr-2025 Additional Purchase  4,000.00  20.000  200.0000  20.000',
+  'Closing Unit Balance: 20.000  NAV on 31-Oct-2026: INR 250.0000  Total Cost Value: 4,000.00  Market Value on 31-Oct-2026: INR 5,000.00',
+];
+
+describe('a CAMS period statement', () => {
+  const res = parseMfCas(PERIOD_STATEMENT);
+
+  it('reads the period, wrapped scheme names, and the right fund house for each folio', () => {
+    expect(res.periodStart).toBe('2025-04-01');
+    expect(res.statementDate).toBe('2026-11-01');
+    expect(res.holdings.map(h => [h.name, h.amc, h.units])).toEqual([
+      ['ICICI Prudential Large Cap Fund (erstwhile Bluechip Fund) - Direct Plan - Growth (formerly ICICI Prudential Focused Bluechip Equity Fund)', 'ICICI Prudential Mutual Fund', '150'],
+      ['ICICI Prudential Healthcare Fund - Direct Plan - Growth', 'ICICI Prudential Mutual Fund', '200'],
+      ['quant Small Cap Fund - Direct Plan', 'Quant MF', '20'],
+    ]);
+  });
+
+  it('flags funds held before the period, with one plain-language warning', () => {
+    expect(res.holdings.map(h => h.openingUnits)).toEqual(['100', '200', undefined]);
+    expect(res.warnings[0]).toContain('2 of 3 funds were bought before that');
+    expect(res.warnings[0]).toContain('since inception');
+  });
+
+  it('dates earlier units the day before the period and costs them from the statement, not from today', () => {
+    const out = applyStatement(vault(), res, res.holdings, { ownerId: 'self' });
+    const byUnits = (u: string) => out.data.txns.filter(t => t.units === u);
+    // Large Cap: opening 100 units = total cost 15,000 less the 5,000 bought in the period → 10,000.
+    const [open] = byUnits('100');
+    expect(open).toMatchObject({ date: '2025-03-31', kind: 'BUY', amount: '10000', source: 'IMPORT' });
+    // Healthcare had no transactions: its 200 units are one buy at cost, dated before the period.
+    expect(byUnits('200')[0]).toMatchObject({ date: '2025-03-31', amount: '8000' });
+    // A fund bought entirely inside the period gets no opening transaction.
+    expect(out.data.txns.filter(t => t.date === '2025-03-31')).toHaveLength(2);
+    const again = applyStatement(out.data, res, res.holdings, { ownerId: 'self' });
+    expect(again.txnsAdded).toBe(0);
+  });
+});
+
+describe('a CAMS statement as a real PDF', () => {
+  // Small type so every line fits the page: pdf.js drops text that runs past the page edge.
+  function camsPdf(password?: string): Uint8Array {
+    const doc = new jsPDF(password ? { encryption: { userPassword: password, ownerPassword: password, userPermissions: ['print'] } } : {});
+    doc.setFontSize(7);
+    CAMS.forEach((l, i) => doc.text(l, 10, 15 + i * 6));
+    return new Uint8Array(doc.output('arraybuffer'));
+  }
+
+  it('goes from PDF bytes to folios, units and transactions', async () => {
+    const res = await parseInvestmentStatement(camsPdf());
+    expect(res.source).toBe('CAS_MF');
+    expect(res.holdings.map(h => [h.isin, h.units, h.transactions.length])).toEqual([['INF179K01UT0', '5.846', 3], ['INF879O01027', '30', 1]]);
+  });
+
+  it('opens a password-protected statement with the right password only', async () => {
+    const bytes = camsPdf('me@example.com');
+    await expect(parseInvestmentStatement(bytes)).rejects.toMatchObject({ code: 'PASSWORD_NEEDED' });
+    await expect(parseInvestmentStatement(bytes, 'wrong')).rejects.toMatchObject({ code: 'PASSWORD_WRONG' });
+    expect((await parseInvestmentStatement(bytes, 'me@example.com')).holdings).toHaveLength(2);
+  });
+});
+
+describe('browsers without ReadableStream async iteration', () => {
+  it('still reads every page (pdf.js getTextContent would fail with "undefined is not a function")', async () => {
+    // Safari on many iPhones cannot `for await` over a ReadableStream.
+    const proto = ReadableStream.prototype as unknown as Record<symbol | string, unknown>;
+    const saved = { iter: proto[Symbol.asyncIterator], values: proto.values };
+    delete proto[Symbol.asyncIterator];
+    delete proto.values;
+    try {
+      const doc = new jsPDF();
+      doc.setFontSize(7);
+      CAMS.forEach((l, i) => doc.text(l, 10, 15 + i * 6));
+      const res = await parseInvestmentStatement(new Uint8Array(doc.output('arraybuffer')));
+      expect(res.holdings).toHaveLength(2);
+    } finally {
+      proto[Symbol.asyncIterator] = saved.iter;
+      proto.values = saved.values;
+    }
+  });
+});
+
+describe('pdf.js build', () => {
+  it('imports the legacy build, which carries the polyfills older iPhones and Android WebViews need', async () => {
+    // The regular build fails there on every PDF ("toHex is not a function"). Node 22 also lacks
+    // those APIs, so the PDF tests above only pass because they run the legacy build too.
+    const source = (await import('./pdfText.ts?raw')).default;
+    const imports = [...source.matchAll(/await import\(\s*'(pdfjs-dist[^']*)'\s*\)/g)].map(m => m[1]);
+    expect(imports.length).toBeGreaterThan(0);
+    for (const spec of imports) expect(spec).toMatch(/^pdfjs-dist\/legacy\//);
   });
 });

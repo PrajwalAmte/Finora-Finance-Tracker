@@ -4,6 +4,8 @@ import { Button } from '../components/Button';
 import { TextField } from '../components/kit';
 import { session } from '../../vault/session';
 import { loadDataKey } from '../../platform/secure';
+import { isNative } from '../../platform/device';
+import { PasskeyCancelled } from '../../platform/passkey';
 import { WrongSecretError } from '../../vault/crypto';
 import { useVault } from '../vault';
 import { Logo } from './Onboarding';
@@ -18,19 +20,27 @@ export const LockScreen: React.FC = () => {
   const [error, setError] = useState('');
   const [attempts, setAttempts] = useState(0);
 
-  const tryBio = useCallback(async () => {
+  // Native apps use the Keychain/Keystore copy; the web app uses a passkey (see platform/passkey.ts).
+  const tryBio = useCallback(async (auto = false) => {
     try {
-      const data = await session.unlockWithBiometric();
-      if (data) open(data);
+      if (isNative()) {
+        const data = await session.unlockWithBiometric();
+        if (data) open(data);
+      } else {
+        open(await session.unlockWithPasskey());
+      }
     } catch (e) {
+      // An automatic prompt can be refused for lack of a tap; the button below is the fallback.
+      if (e instanceof PasskeyCancelled || auto) return;
       toast.error((e as Error).message);
     }
   }, [open]);
 
   useEffect(() => {
-    loadDataKey().then(k => {
-      setHasBio(!!k);
-      if (k) tryBio();
+    const check = isNative() ? loadDataKey().then(k => !!k) : session.hasPasskey();
+    check.then(on => {
+      setHasBio(on);
+      if (on) tryBio(true);
     }).catch(() => {});
   }, [tryBio]);
 
@@ -58,9 +68,9 @@ export const LockScreen: React.FC = () => {
           <p className="text-neutral-500 dark:text-neutral-400 text-sm mt-1">{mode === 'passphrase' ? 'Enter your passphrase to open your vault.' : 'Enter the 52-character recovery code you wrote down.'}</p>
         </div>
         {hasBio && mode === 'passphrase' && (
-          <button onClick={tryBio} className="pressable mt-8 mx-auto flex flex-col items-center gap-2 text-[13px] font-semibold text-neutral-600 dark:text-neutral-300">
+          <button onClick={() => tryBio()} className="pressable mt-8 mx-auto flex flex-col items-center gap-2 text-[13px] font-semibold text-neutral-600 dark:text-neutral-300">
             <span className="h-[68px] w-[68px] rounded-[24px] bg-primary-50 text-primary-600 dark:bg-primary-500/15 dark:text-primary-300 flex items-center justify-center"><Fingerprint size={34} /></span>
-            Use biometrics
+            {isNative() ? 'Use biometrics' : 'Unlock with Face ID or fingerprint'}
           </button>
         )}
         <form className="mt-8 space-y-4" onSubmit={e => { e.preventDefault(); unlock(); }}>
