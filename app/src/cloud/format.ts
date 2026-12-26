@@ -3,7 +3,7 @@ import { fromB64, toB64, type Keyring } from '../vault/crypto';
 /**
  * The single file kept in Google Drive or Dropbox. It holds the keyring (data key wrapped by the
  * passphrase and recovery code) and the vault encrypted with that data key, so the provider only
- * ever stores ciphertext, and any device that knows the passphrase can open it.
+ * ever stores ciphertext, and any device can open it with the passphrase or the recovery code.
  */
 export interface CloudFile {
   format: 'finora-cloud';

@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { nowStamp } from '../domain/dates';
-import { session } from '../vault/session';
+import { keyringId } from '../vault/crypto';
+import { session, type SecretKind } from '../vault/session';
 import type { VaultStore } from '../vault/store';
 import { encodeCloudFile, decodeCloudFile, type CloudFile } from '../cloud/format';
 import { readRedirect, takePending, type OAuthPurpose } from '../cloud/oauth';
@@ -21,7 +22,7 @@ interface CloudState {
   error?: string;
   /** Set when the cloud holds a different vault; the user decides what happens. */
   foreignRev?: string;
-  /** Sign-in finished for "set up this device from the cloud" and is waiting for the passphrase. */
+  /** Sign-in finished for "set up this device from the cloud" and is waiting for the passphrase or recovery code. */
   restore?: { provider: ProviderId; account: string; file: CloudFile | null; rev: string | null; checking: boolean; error?: string };
 }
 
@@ -71,15 +72,16 @@ async function withStorage<T>(fn: (s: ReturnType<typeof storageFor>) => Promise<
   return fn(storageFor(connection.provider, tokens.accessToken));
 }
 
-function io(s: ReturnType<typeof storageFor>): SyncIO {
+function io(s: ReturnType<typeof storageFor>, keysChanged: boolean): SyncIO {
   const st = store!;
   return {
     storage: s,
     local: () => st.get(),
     apply: data => st.replace(data),
-    seal: async data => {
+    keysChanged,
+    seal: async (data, keys) => {
       const { keyring, vault } = await session.sealForCloud(data);
-      return encodeCloudFile(keyring, vault, data.meta.deviceId, nowStamp());
+      return encodeCloudFile(keys ?? keyring, vault, data.meta.deviceId, nowStamp());
     },
     open: vault => session.openWithCurrentKey(vault, st.get().meta.deviceId),
   };
@@ -93,12 +95,14 @@ export function syncNow(): Promise<void> {
     set({ status: 'syncing', error: undefined });
     try {
       await session.flush();
-      const res = await withStorage(s => syncOnce(io(s)));
+      const keys = await session.keysId();
+      const keysChanged = connection?.keysSent !== keys;
+      const res = await withStorage(s => syncOnce(io(s, keysChanged)));
       if (res.kind === 'foreign') {
         set({ status: 'foreign', foreignRev: res.rev });
         return;
       }
-      connection = { ...connection!, lastRev: res.rev, lastSyncAt: nowStamp() };
+      connection = { ...connection!, lastRev: res.rev, lastSyncAt: nowStamp(), keysSent: keys };
       await persist();
       set({ status: 'idle', connection: publicConnection(connection), foreignRev: undefined });
     } catch (e) {
@@ -109,6 +113,13 @@ export function syncNow(): Promise<void> {
     }
   })();
   return running;
+}
+
+/** Call after changing the passphrase or recovery code, so the cloud copy opens with the new one. */
+export async function syncKeys(): Promise<void> {
+  // A sync already on its way may have packed the old ones.
+  await running;
+  await syncNow();
 }
 
 function schedule(ms: number) {
@@ -166,8 +177,9 @@ export async function replaceCloudWithLocal(): Promise<void> {
   if (!connection || !store) return;
   set({ status: 'syncing' });
   try {
-    const rev = await withStorage(s => replaceRemote(io(s), state.foreignRev ?? null));
-    connection = { ...connection, lastRev: rev, lastSyncAt: nowStamp() };
+    const keys = await session.keysId();
+    const rev = await withStorage(s => replaceRemote(io(s, true), state.foreignRev ?? null));
+    connection = { ...connection, lastRev: rev, lastSyncAt: nowStamp(), keysSent: keys };
     await persist();
     set({ status: 'idle', foreignRev: undefined, connection: publicConnection(connection) });
   } catch (e) {
@@ -219,12 +231,12 @@ export async function handleOAuthReturn(): Promise<void> {
 }
 
 /** Set up this device from the cloud vault found during restore. */
-export async function adoptFromCloud(passphrase: string, deviceId: string) {
+export async function adoptFromCloud(secret: string, kind: SecretKind, deviceId: string) {
   const r = state.restore;
   if (!r?.file || !pending) throw new Error('No cloud vault to open');
   const { file, vault } = decodeCloudFile(new TextEncoder().encode(JSON.stringify(r.file)));
-  const data = await session.adoptCloudVault(file.keyring, vault, passphrase, deviceId);
-  pending = { ...pending, connection: { ...pending.connection, lastRev: r.rev ?? undefined } };
+  const data = await session.adoptCloudVault(file.keyring, vault, secret, kind, deviceId);
+  pending = { ...pending, connection: { ...pending.connection, lastRev: r.rev ?? undefined, keysSent: keyringId(file.keyring) } };
   return data;
 }
 

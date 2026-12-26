@@ -5,7 +5,7 @@ import * as files from '../platform/files';
 import { evaluatePasskey, registerPasskey } from '../platform/passkey';
 import {
   changePassphrase, createKeyring, decryptExport, decryptVault, encryptExport, encryptVault,
-  importDataKey, newRecoveryCode, unlockWithPassphrase, unlockWithRecovery, unwrapWithSecret, wrapWithSecret,
+  importDataKey, keyringId, newRecoveryCode, unlockWithPassphrase, unlockWithRecovery, unwrapWithSecret, wrapWithSecret,
   type DeviceWrap, type Keyring,
 } from './crypto';
 import { emptyVault, normalize } from './schema';
@@ -26,6 +26,9 @@ interface PasskeyFile extends DeviceWrap {
 }
 
 type Bytes = Uint8Array<ArrayBuffer>;
+
+/** What the person typed to open a vault. */
+export type SecretKind = 'passphrase' | 'recovery';
 
 /**
  * Owns the stored vault and the unlocked data key. Everything outside this module sees only
@@ -131,9 +134,14 @@ class VaultSession {
   }
 
   async changePassphrase(current: string, next: string): Promise<void> {
-    const keyring = await this.loadKeyring();
-    const raw = await unlockWithPassphrase(keyring, current);
-    this.keyring = await changePassphrase(keyring, raw, next);
+    await unlockWithPassphrase(await this.loadKeyring(), current);
+    await this.setPassphrase(next);
+  }
+
+  /** Replace the passphrase of the open vault without the old one, for someone who used the recovery code. */
+  async setPassphrase(next: string): Promise<void> {
+    if (!this.rawKey) throw new Error('Vault is locked');
+    this.keyring = await changePassphrase(await this.loadKeyring(), this.rawKey, next);
     await files.write(KEYRING, JSON.stringify(this.keyring));
   }
 
@@ -199,6 +207,11 @@ class VaultSession {
 
   // ── Cloud vault support ─────────────────────────────────────────────────
 
+  /** Identifies the current passphrase and recovery code, without giving either away. */
+  async keysId(): Promise<string> {
+    return keyringId(await this.loadKeyring());
+  }
+
   /** The keyring plus `data` encrypted with the data key: what goes into the cloud file. */
   async sealForCloud(data: VaultData): Promise<{ keyring: Keyring; vault: Bytes }> {
     if (!this.key) throw new Error('Vault is locked');
@@ -216,11 +229,11 @@ class VaultSession {
   }
 
   /**
-   * Make a cloud vault this device's vault: unlock its keyring with the passphrase, then store the
-   * keyring and data locally. Used when setting up a new device from Google Drive or Dropbox.
+   * Make a cloud vault this device's vault: unlock its keyring with the passphrase or the
+   * recovery code, then store the keyring and data locally. Used when setting up a new device from Google Drive or Dropbox.
    */
-  async adoptCloudVault(keyring: Keyring, vault: Bytes, passphrase: string, deviceId: string): Promise<VaultData> {
-    const raw = await unlockWithPassphrase(keyring, passphrase);
+  async adoptCloudVault(keyring: Keyring, vault: Bytes, secret: string, kind: SecretKind, deviceId: string): Promise<VaultData> {
+    const raw = await (kind === 'recovery' ? unlockWithRecovery : unlockWithPassphrase)(keyring, secret);
     const key = await importDataKey(raw);
     const data = toCurrent(JSON.parse(await decryptVault(key, vault)), deviceId);
     data.meta = { ...data.meta, deviceId };

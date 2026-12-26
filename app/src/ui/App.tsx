@@ -5,6 +5,7 @@ import { VaultProvider, useVault } from './vault';
 import { Toaster } from './toast';
 import { Onboarding } from './pages/Onboarding';
 import { LockScreen } from './pages/Lock';
+import { NewPassphrase } from './pages/NewPassphrase';
 import { HomePage } from './pages/Home';
 import { isIos, isStandalone } from '../platform/device';
 import { cx } from './format';
@@ -136,6 +137,7 @@ const Gate: React.FC = () => {
   if (phase === 'loading') return <Loading />;
   if (phase === 'new') return <Onboarding mustInstall={isIos() && !isStandalone()} />;
   if (phase === 'locked') return <LockScreen />;
+  if (phase === 'recovered') return <NewPassphrase />;
   return <Unlocked />;
 };
 

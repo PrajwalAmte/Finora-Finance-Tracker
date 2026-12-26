@@ -156,7 +156,7 @@ function googleDrive(token: string): CloudStorage {
         if (await find()) throw new ConflictError();
         const boundary = `finora${crypto.randomUUID()}`;
         const body = new Blob([
-          `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify({ name: CLOUD_FILE_NAME, mimeType: 'application/json', description: 'Encrypted Finora vault. Needs your Finora passphrase to open.' })}\r\n`,
+          `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify({ name: CLOUD_FILE_NAME, mimeType: 'application/json', description: 'Encrypted Finora vault. Opens with your Finora passphrase or recovery code.' })}\r\n`,
           `--${boundary}\r\nContent-Type: application/json\r\n\r\n`, new Uint8Array(bytes), `\r\n--${boundary}--`,
         ]);
         const res = check(await request('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,version', copy('Google Drive').put, { method: 'POST', headers: { ...auth, 'Content-Type': `multipart/related; boundary=${boundary}` }, body }));

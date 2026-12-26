@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Fingerprint, Lock as LockIcon } from 'lucide-react';
 import { Button } from '../components/Button';
 import { TextField } from '../components/kit';
-import { session } from '../../vault/session';
+import { session, type SecretKind } from '../../vault/session';
 import { deviceWord } from '../../platform/device';
 import { PasskeyCancelled } from '../../platform/passkey';
 import { useVault } from '../vault';
@@ -13,7 +13,7 @@ export const LockScreen: React.FC = () => {
   const { open, reset } = useVault();
   const [pass, setPass] = useState('');
   const [busy, setBusy] = useState(false);
-  const [mode, setMode] = useState<'passphrase' | 'recovery'>('passphrase');
+  const [mode, setMode] = useState<SecretKind>('passphrase');
   const [hasPasskey, setHasPasskey] = useState(false);
   const [error, setError] = useState('');
   const [attempts, setAttempts] = useState(0);
@@ -40,7 +40,7 @@ export const LockScreen: React.FC = () => {
     setError('');
     try {
       const data = mode === 'passphrase' ? await session.unlockWithPassphrase(pass) : await session.unlockWithRecovery(pass);
-      open(data);
+      open(data, mode);
     } catch (e) {
       setAttempts(a => a + 1);
       setError((e as Error).message);

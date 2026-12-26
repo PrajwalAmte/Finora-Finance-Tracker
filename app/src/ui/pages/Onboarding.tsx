@@ -2,34 +2,20 @@ import React, { useState } from 'react';
 import { Cloud, Copy, FileUp, KeyRound } from 'lucide-react';
 import { Button } from '../components/Button';
 import { List, Row, TextField } from '../components/kit';
+import { PassphraseFields, Shell, StepTitle } from '../components/Step';
 import { InstallGate } from './InstallGate';
 import { Welcome } from './Welcome';
-import { session } from '../../vault/session';
+import { session, type SecretKind } from '../../vault/session';
 import { deviceWord, pickFile } from '../../platform/device';
 import { newId } from '../../domain/records';
 import type { VaultData } from '../../domain/types';
 import { useVault } from '../vault';
 import { toast } from '../toast';
-import { cx, day } from '../format';
+import { day } from '../format';
 import { WrongSecretError } from '../../vault/crypto';
-import { strength } from '../labels';
 import { adoptFromCloud, cancelRestore, connectCloud, useCloud } from '../cloud';
 import { providerLabel, providers } from '../../cloud/providers';
 import { stampDate } from '../../domain/dates';
-
-const Shell: React.FC<{ children: React.ReactNode }> = ({ children }) => (
-  <div className="min-h-full flex flex-col px-6 max-w-md mx-auto animate-rise" style={{ paddingTop: 'calc(env(safe-area-inset-top) + 32px)', paddingBottom: 'calc(env(safe-area-inset-bottom) + 24px)' }}>
-    {children}
-  </div>
-);
-
-const StepTitle: React.FC<{ eyebrow?: string; title: string; body?: React.ReactNode }> = ({ eyebrow, title, body }) => (
-  <>
-    {eyebrow && <div className="text-[11px] font-semibold uppercase tracking-[0.22em] text-primary-600 dark:text-primary-300">{eyebrow}</div>}
-    <h1 className="font-display text-[28px] leading-tight font-extrabold tracking-[-0.02em] mt-1.5">{title}</h1>
-    {body && <p className="text-neutral-500 dark:text-neutral-400 mt-2 text-sm leading-relaxed">{body}</p>}
-  </>
-);
 
 type Step = 'welcome' | 'install' | 'existing' | 'passphrase' | 'recovery' | 'import';
 
@@ -38,6 +24,7 @@ const CloudRestore: React.FC<{ onCreateNew: () => void }> = ({ onCreateNew }) =>
   const { open } = useVault();
   const cloud = useCloud();
   const r = cloud.restore!;
+  const [mode, setMode] = useState<SecretKind>('passphrase');
   const [pass, setPass] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -47,9 +34,9 @@ const CloudRestore: React.FC<{ onCreateNew: () => void }> = ({ onCreateNew }) =>
     setBusy(true);
     setError('');
     try {
-      open(await adoptFromCloud(pass, newId()));
+      open(await adoptFromCloud(pass, mode, newId()), mode);
     } catch (e) {
-      setError(e instanceof WrongSecretError ? 'That passphrase does not open this vault' : (e as Error).message);
+      setError(e instanceof WrongSecretError ? `That ${mode === 'passphrase' ? 'passphrase' : 'recovery code'} does not open this vault` : (e as Error).message);
     } finally {
       setBusy(false);
     }
@@ -65,11 +52,20 @@ const CloudRestore: React.FC<{ onCreateNew: () => void }> = ({ onCreateNew }) =>
           <StepTitle eyebrow="Cloud sync" title="Could not reach your cloud" body={r.error} />
         ) : r.file ? (
           <>
-            <StepTitle eyebrow="Cloud sync" title="Found your vault" body={<>In {where}, last saved {day(stampDate(r.file.updatedAt))}. Enter its passphrase to open it on this device.</>} />
+            <StepTitle eyebrow="Cloud sync" title="Found your vault" body={<>In {where}, last saved {day(stampDate(r.file.updatedAt))}. {mode === 'passphrase' ? 'Enter its passphrase' : 'Enter the 52-character recovery code you wrote down'} to open it on this {deviceWord()}.</>} />
             <form className="mt-6 space-y-4" onSubmit={e => { e.preventDefault(); unlock(); }}>
-              <TextField label="Passphrase" type="password" value={pass} onChange={setPass} autoFocus autoComplete="current-password" error={error} />
+              <TextField
+                key={mode} label={mode === 'passphrase' ? 'Passphrase' : 'Recovery code'}
+                type={mode === 'passphrase' ? 'password' : 'text'}
+                value={pass} onChange={setPass} autoFocus error={error}
+                autoComplete={mode === 'passphrase' ? 'current-password' : 'off'}
+                autoCapitalize={mode === 'recovery' ? 'characters' : 'off'}
+              />
               <Button type="submit" size="lg" fullWidth disabled={!pass} isLoading={busy}>Open vault</Button>
             </form>
+            <button className="mt-5 block mx-auto text-[13px] font-semibold text-primary-600" onClick={() => { setMode(m => (m === 'passphrase' ? 'recovery' : 'passphrase')); setPass(''); setError(''); }}>
+              {mode === 'passphrase' ? 'Forgot passphrase? Use recovery code' : 'Use passphrase instead'}
+            </button>
           </>
         ) : (
           <StepTitle eyebrow="Cloud sync" title="No vault there yet" body={`${where} has no Finora vault. Create one now and it will be saved there automatically.`} />
@@ -105,7 +101,6 @@ export const Onboarding: React.FC<{ mustInstall?: boolean }> = ({ mustInstall })
 
   const cloud = useCloud();
 
-  const st = strength(pass);
   const canCreate = pass.length >= 8 && pass === confirm && !busy;
 
   const create = async () => {
@@ -153,7 +148,7 @@ export const Onboarding: React.FC<{ mustInstall?: boolean }> = ({ mustInstall })
   if (step === 'existing') {
     return (
       <Shell>
-        <StepTitle title="Open your vault" body="You will need the passphrase you chose for it." />
+        <StepTitle title="Open your vault" body={`You will need its passphrase.${providers().length ? ' A cloud copy also opens with your recovery code.' : ''}`} />
         <div className="mt-6 flex-1">
           <List>
             {providers().map(p => (
@@ -176,7 +171,7 @@ export const Onboarding: React.FC<{ mustInstall?: boolean }> = ({ mustInstall })
             const f = await pickFile(['*/*']);
             if (f) { setImportFile(f.bytes); toast.info(`Selected ${f.name}`); }
           }}>{importFile ? 'Choose a different file' : 'Choose file'}</Button>
-          <TextField label="Passphrase used for that file" type="password" value={importPass} onChange={setImportPass} autoComplete="off" />
+          <TextField label="Passphrase used for that file" type="password" value={importPass} onChange={setImportPass} autoComplete="off" hint="Your recovery code does not open backup files." />
         </div>
         <div className="space-y-3">
           <Button size="lg" fullWidth disabled={!importFile || !importPass} isLoading={busy} onClick={readImport}>Open backup</Button>
@@ -192,14 +187,7 @@ export const Onboarding: React.FC<{ mustInstall?: boolean }> = ({ mustInstall })
         <StepTitle eyebrow="Step 1 of 2" title={initial ? `Protect this ${deviceWord()}’s copy` : 'Choose a passphrase'} body={`It encrypts everything you add and never leaves this ${deviceWord()}. A short sentence works well.`} />
         <div className="mt-6 space-y-4 flex-1">
           {!initial && <TextField label="Your name" value={name} onChange={setName} placeholder="Optional" hint="Shown on your Home screen." autoComplete="given-name" />}
-          <TextField label="Passphrase" type="password" value={pass} onChange={setPass} autoComplete="new-password" placeholder="e.g. my dosa is always crispy" />
-          {pass && (
-            <div>
-              <div className="flex gap-1">{[0, 1, 2].map(i => <span key={i} className={cx('h-1.5 flex-1 rounded-full', i < st.score ? ['bg-error-500', 'bg-warning-500', 'bg-success-500'][st.score - 1] : 'bg-neutral-200 dark:bg-neutral-800')} />)}</div>
-              <p className="text-xs mt-1 text-neutral-500">{pass.length < 8 ? 'At least 8 characters' : st.label}</p>
-            </div>
-          )}
-          <TextField label="Type it again" type="password" value={confirm} onChange={setConfirm} autoComplete="new-password" error={confirm && confirm !== pass ? 'Does not match' : undefined} />
+          <PassphraseFields pass={pass} onPass={setPass} confirm={confirm} onConfirm={setConfirm} />
         </div>
         <div className="space-y-3">
           <Button size="lg" fullWidth disabled={!canCreate} isLoading={busy} onClick={create}>Continue</Button>

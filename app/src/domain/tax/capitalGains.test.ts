@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { computePosition } from '../portfolio';
 import { buy, holding, sell } from '../testFixtures';
-import { grandfatheredCost, harvestSuggestions, isLongTerm, lossCandidates, rateFor, taxReport } from './capitalGains';
+import { grandfatheredCost, harvestSuggestions, isLongTerm, lossCandidates, rateFor, taxReport, tradesOnExchange } from './capitalGains';
 import { D } from '../money';
 
 describe('holding period and rates', () => {
@@ -82,6 +82,35 @@ describe('harvesting', () => {
     expect(s.gain.toNumber()).toBeCloseTo(125000, 0);
     expect(s.units.toNumber()).toBeCloseTo(625, 2);
     expect(s.taxSaved.toNumber()).toBe(15625);
+  });
+
+  it('treats shares and ETFs as traded on the exchange, but not funds', () => {
+    expect((['STOCK', 'ETF', 'MUTUAL_FUND'] as const).map(type => tradesOnExchange(holding({ type })))).toEqual([true, true, false]);
+  });
+
+  it('sells whole shares and ETF units, but part units of a fund', () => {
+    const suggest = (type: 'STOCK' | 'ETF' | 'MUTUAL_FUND', price: string, limit: number) => {
+      const h = holding({ type, currentPrice: price });
+      const p = computePosition(h, [buy(h.id, '2022-01-01', '1000', '90')], '2026-10-29');
+      return harvestSuggestions([p], D(limit), '2026-10-29').map(s => [s.units.toNumber(), s.gain.toNumber(), s.saleValue.toNumber()]);
+    };
+    // A gain of 210 a unit fits 595.238 times into the limit.
+    expect(suggest('STOCK', '300', 125000)).toEqual([[595, 124950, 178500]]);
+    expect(suggest('ETF', '300', 125000)).toEqual([[595, 124950, 178500]]);
+    expect(suggest('MUTUAL_FUND', '300', 125000)[0][0]).toBe(595.238);
+    // Not even one share fits, so there is nothing to suggest.
+    expect(suggest('STOCK', '3000', 2000)).toEqual([]);
+  });
+
+  it('offers what a costly share could not use to the next holding', () => {
+    const costly = holding({ type: 'STOCK', name: 'Costly', currentPrice: '90000' });
+    const fund = holding({ name: 'Fund', currentPrice: '150' });
+    const positions = [
+      computePosition(costly, [buy(costly.id, '2022-01-01', '5', '10000')], '2026-10-29'),
+      computePosition(fund, [buy(fund.id, '2022-01-01', '1000', '100')], '2026-10-29'),
+    ];
+    const out = harvestSuggestions(positions, D(125000), '2026-10-29');
+    expect(out.map(s => [s.position.holding.name, s.units.toNumber()])).toEqual([['Costly', 1], ['Fund', 900]]);
   });
 
   it('lists holdings sitting on losses', () => {

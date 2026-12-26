@@ -132,6 +132,11 @@ export interface Keyring {
   recovery: Wrapped;
 }
 
+/** Differs after every passphrase or recovery code change, because each one wraps with a new salt. */
+export function keyringId(k: Keyring): string {
+  return `${k.passphrase.salt}.${k.recovery.salt}`;
+}
+
 async function wrapWithPassphrase(dataKey: Bytes, passphrase: string, iterations: number): Promise<Wrapped> {
   const salt = randomBytes(SALT_LEN);
   const { iv, ct } = await seal(await pbkdf2Key(passphrase, salt, iterations), dataKey);

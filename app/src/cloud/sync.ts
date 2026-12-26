@@ -1,5 +1,6 @@
 import { merge } from '../vault/merge';
 import type { VaultData } from '../domain/types';
+import type { Keyring } from '../vault/crypto';
 import { decodeCloudFile } from './format';
 import { ConflictError, type CloudStorage } from './types';
 
@@ -9,8 +10,10 @@ export interface SyncIO {
   local(): VaultData;
   /** Replace local data with the merged result. */
   apply(data: VaultData): void;
-  /** Encrypt for upload (cloud file bytes). */
-  seal(data: VaultData): Promise<Uint8Array>;
+  /** The passphrase or recovery code changed on this device and the cloud copy does not have it yet. */
+  keysChanged: boolean;
+  /** Encrypt for upload (cloud file bytes), with this device's keyring unless given another. */
+  seal(data: VaultData, keyring?: Keyring): Promise<Uint8Array>;
   /** Decrypt a remote vault with this device's key; null when it belongs to another vault. */
   open(vault: Uint8Array<ArrayBuffer>): Promise<VaultData | null>;
 }
@@ -27,12 +30,16 @@ const changes = (t: { added: number; updated: number; deleted: number }) => t.ad
  * same rule as file import), then push the result if the cloud is missing anything. The write is
  * conditional on the revision we read, so two devices saving at once never overwrite each other:
  * the loser re-reads, re-merges and tries again.
+ *
+ * The cloud copy opens with the passphrase and recovery code that were changed last. A device that
+ * did not change them keeps the ones already there, so it cannot bring an old code back.
  */
 export async function syncOnce(io: SyncIO, maxAttempts = 4): Promise<SyncResult> {
   for (let attempt = 1; ; attempt++) {
     const remote = await io.storage.download();
     let data = io.local();
     let pulled = 0;
+    let keyring: Keyring | undefined;
     if (remote) {
       const { file, vault } = decodeCloudFile(remote.bytes);
       const remoteData = await io.open(vault);
@@ -44,10 +51,11 @@ export async function syncOnce(io: SyncIO, maxAttempts = 4): Promise<SyncResult>
         data = incoming.data;
       }
       const outgoing = merge(remoteData, data);
-      if (!changes(outgoing.totals) && !outgoing.settingsUpdated) return { kind: 'synced', rev: remote.rev, pulled, pushed: false };
+      if (!io.keysChanged) keyring = file.keyring;
+      if (!io.keysChanged && !changes(outgoing.totals) && !outgoing.settingsUpdated) return { kind: 'synced', rev: remote.rev, pulled, pushed: false };
     }
     try {
-      const rev = await io.storage.upload(await io.seal(data), remote?.rev ?? null);
+      const rev = await io.storage.upload(await io.seal(data, keyring), remote?.rev ?? null);
       return { kind: 'synced', rev, pulled, pushed: true };
     } catch (e) {
       if (e instanceof ConflictError && attempt < maxAttempts) continue;

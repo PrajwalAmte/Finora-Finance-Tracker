@@ -78,7 +78,7 @@ The vault is kept in the browser's IndexedDB by `platform/files.ts`. Each save r
 
 Opening a backup and syncing use the same rules (`vault/merge.ts`). Records are matched by id, the newer edit wins, and deletions travel as markers. Anything Finora creates by itself (EMIs, SIP installments, imported rows, daily net worth) has an id worked out from its content, so two devices never add it twice.
 
-Cloud sync keeps one file, `Finora vault.finora-sync`, in the person's own Google Drive or Dropbox. It holds the wrapped keys and the encrypted vault. Finora syncs on unlock, 15 seconds after the last edit, when the app is left and when the network returns. It uploads only if the cloud is missing something, and only if the file has not changed since it was read. Sign-in tokens stay on the device, encrypted with the vault key.
+Cloud sync keeps one file, `Finora vault.finora-sync`, in the person's own Google Drive or Dropbox. It holds the wrapped keys and the encrypted vault. Finora syncs on unlock, 15 seconds after the last edit, when the app is left and when the network returns. It uploads only if the cloud is missing something, and only if the file has not changed since it was read. A new device opens it with the passphrase or the recovery code. After the recovery code, Finora asks for a new passphrase. Changing either one uploads at once, and other devices keep the newest ones when they sync. Backup files open only with the passphrase given to them. Sign-in tokens stay on the device, encrypted with the vault key.
 
 ## Catch-up on open
 

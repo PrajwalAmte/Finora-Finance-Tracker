@@ -11,6 +11,7 @@ import { PasskeyCancelled, passkeySupport } from '../../platform/passkey';
 import { deviceWord, shareFile, storageStatus } from '../../platform/device';
 import { useInstallPrompt } from '../install';
 import { CloudSyncSection } from '../components/CloudSync';
+import { syncKeys } from '../cloud';
 import { ListEditor } from '../components/ListEditor';
 import { OwnerSheet } from '../components/OwnerSheet';
 import { emergencyPdf, excelReport } from '../../reports/reports';
@@ -72,11 +73,17 @@ export default function SettingsPage() {
   const changePass = async () => {
     try {
       await session.changePassphrase(current, next);
+      void syncKeys();
       toast.success('Passphrase changed');
       setPassSheet(false); setCurrent(''); setNext('');
     } catch (e) {
       toast.error((e as Error).message);
     }
+  };
+
+  const newRecoveryCode = async () => {
+    setNewCode(await session.regenerateRecoveryCode());
+    void syncKeys();
   };
 
   const exportExcel = async () => {
@@ -120,7 +127,7 @@ export default function SettingsPage() {
               options={[{ value: '0', label: 'Immediately when I leave' }, { value: '1', label: 'After 1 minute' }, { value: '2', label: 'After 2 minutes' }, { value: '5', label: 'After 5 minutes' }, { value: '15', label: 'After 15 minutes' }]} />
           </div>
           <Row icon={<KeyRound size={18} />} title="Change passphrase" onClick={() => setPassSheet(true)} chevron />
-          <Row icon={<ShieldCheck size={18} />} title="New recovery code" subtitle="The old code stops working" onClick={async () => setNewCode(await session.regenerateRecoveryCode())} chevron />
+          <Row icon={<ShieldCheck size={18} />} title="New recovery code" subtitle="The old code stops working" onClick={newRecoveryCode} chevron />
           <Row icon={<Lock size={18} />} title="Lock now" onClick={lock} />
         </List>
       </Section>}

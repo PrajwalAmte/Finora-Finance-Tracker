@@ -196,6 +196,12 @@ interface LossCandidate {
 }
 
 /**
+ * Shares and ETFs only trade in whole units, and buying back on the day of the sale makes it an
+ * intraday trade that books no long-term gain. Fund units have decimals and no such limit.
+ */
+export const tradesOnExchange = (holding: Holding): boolean => holding.type !== 'MUTUAL_FUND';
+
+/**
  * Tax-gain harvesting: sell (and buy back) long-term equity units whose gains fit inside this year's
  * unused 112A exemption. Units are taken in FIFO order because that is how the sale will be matched;
  * the walk stops at the first short-term lot.
@@ -236,7 +242,7 @@ export function harvestSuggestions(positions: Position[], exemptionLeft: Decimal
         gain = gain.plus(lotGain);
         continue;
       }
-      const part = left.minus(gain).div(lot.gainPerUnit).toDecimalPlaces(3, Decimal.ROUND_DOWN);
+      const part = left.minus(gain).div(lot.gainPerUnit).toDecimalPlaces(tradesOnExchange(c.position.holding) ? 0 : 3, Decimal.ROUND_DOWN);
       units = units.plus(part);
       gain = gain.plus(part.times(lot.gainPerUnit));
       break;

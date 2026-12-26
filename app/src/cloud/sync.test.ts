@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { syncOnce, replaceRemote, type SyncIO } from './sync';
-import { encodeCloudFile } from './format';
+import { decodeCloudFile, encodeCloudFile } from './format';
 import { ConflictError, type CloudStorage, type RemoteFile } from './types';
-import { createKeyring, decryptVault, encryptVault, importDataKey } from '../vault/crypto';
+import { createKeyring, decryptVault, encryptVault, importDataKey, newRecoveryCode, unlockWithRecovery } from '../vault/crypto';
 import { emptyVault } from '../vault/schema';
 import { create, touch } from '../domain/records';
 import { challengeFor } from './oauth';
@@ -34,7 +34,8 @@ async function device(cloud: CloudStorage, raw: Uint8Array<ArrayBuffer>, keyring
     storage: cloud,
     local: () => data,
     apply: d => { data = d; },
-    seal: async d => encodeCloudFile(keyring, await encryptVault(key, JSON.stringify(d)), id, new Date().toISOString()),
+    keysChanged: false,
+    seal: async (d, keys = keyring) => encodeCloudFile(keys, await encryptVault(key, JSON.stringify(d)), id, new Date().toISOString()),
     open: async v => { try { return JSON.parse(await decryptVault(key, v)) as VaultData; } catch { return null; } },
   };
   return { io, get data() { return data; }, set data(d: VaultData) { data = d; } };
@@ -93,6 +94,25 @@ describe('syncOnce', () => {
     await syncOnce(b.io);
     expect(a.data.entries.map(e => e.description).sort()).toEqual(['from a', 'from b', 'one']);
     expect(b.data.entries.map(e => e.description).sort()).toEqual(['from a', 'from b', 'one']);
+  });
+
+  it('uploads a new recovery code at once, and another device cannot bring the old one back', async () => {
+    const cloud = new MemoryCloud();
+    const old = await createKeyring('p', 1000);
+    const a = await device(cloud, old.dataKey, old.keyring, 'a', { ...emptyVault('a'), entries: [entry('x')] });
+    await syncOnce(a.io);
+    const b = await device(cloud, old.dataKey, old.keyring, 'b', a.data);
+
+    const next = await newRecoveryCode(old.keyring, old.dataKey);
+    const changed = await device(cloud, old.dataKey, next.keyring, 'a', a.data);
+    expect(await syncOnce({ ...changed.io, keysChanged: true })).toMatchObject({ pushed: true });
+
+    b.data = { ...b.data, entries: [...b.data.entries, entry('from b')] };
+    expect(await syncOnce(b.io)).toMatchObject({ pushed: true });
+    const { file, vault } = decodeCloudFile(cloud.file!.bytes);
+    const key = await importDataKey(await unlockWithRecovery(file.keyring, next.recoveryCode));
+    expect((JSON.parse(await decryptVault(key, vault)) as VaultData).entries).toHaveLength(2);
+    await expect(unlockWithRecovery(file.keyring, old.recoveryCode)).rejects.toThrow();
   });
 
   it('reports a cloud vault that belongs to someone else instead of merging or overwriting it', async () => {

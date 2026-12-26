@@ -87,7 +87,7 @@ export default function BackupPage() {
 
       <Section title="Save a backup">
         <Panel className="p-4 space-y-3">
-          <TextField label="Passphrase for this file" type="password" value={pass} onChange={setPass} autoComplete="new-password" hint={pass ? strength(pass).label : 'Anyone with the file and this passphrase can read your data.'} />
+          <TextField label="Passphrase for this file" type="password" value={pass} onChange={setPass} autoComplete="new-password" hint={pass ? strength(pass).label : 'Only this passphrase opens the file. Your recovery code does not.'} />
           <TextField label="Type it again" type="password" value={confirm} onChange={setConfirm} autoComplete="new-password" error={confirm && confirm !== pass ? 'Does not match' : undefined} />
           <Button fullWidth size="lg" iconLeft={<FileDown size={18} />} disabled={pass.length < 8 || pass !== confirm} isLoading={busy && !file} onClick={doExport}>Save encrypted backup</Button>
         </Panel>

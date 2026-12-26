@@ -10,7 +10,7 @@
 | Create a vault | The recovery code is shown once, and you must type its last group |
 | Turn on Face ID or fingerprint, close Finora, open it | It asks by itself and unlocks. Cancelling leaves the passphrase |
 | Enter a wrong passphrase 5 times | A clear message each time. “Erase this vault” appears after the fifth |
-| Forgot passphrase → type the recovery code in lower case | Unlocks |
+| Forgot passphrase → type the recovery code in lower case | Unlocks, then asks for a new passphrase. The new one works at the next unlock |
 | Change the passphrase | The old one fails, the new one works, and so does the recovery code |
 | Lock after 1 minute, leave for 2 minutes, return | Lock screen |
 | Add an expense and close the app at once | The expense is there when you return |
@@ -48,6 +48,8 @@
 | Edit on both devices, then open one's backup on the other | Both edits are kept, and the preview counts are right |
 | Open a file with the wrong passphrase | A clear message, and nothing changes |
 | Turn on Cloud sync on two devices and edit both | Both end up the same |
+| On a new device, restore from Google Drive with the recovery code | It asks for a new passphrase, then everything is there |
+| Make a new recovery code, then restore from Google Drive with it | The new code works and the old one does not |
 | Open the emergency file with a password set | The PDF asks for it |
 
 ## Look and feel

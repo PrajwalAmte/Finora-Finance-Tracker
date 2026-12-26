@@ -7,12 +7,13 @@ import { upsertMany } from '../domain/records';
 import type { VaultData } from '../domain/types';
 import { onAppState, requestPersistentStorage } from '../platform/device';
 import { attachCloud, detachCloud, handleOAuthReturn } from './cloud';
-import { session } from '../vault/session';
+import { session, type SecretKind } from '../vault/session';
 import { VaultStore } from '../vault/store';
 import { applyTheme } from './theme';
 import { toast } from './toast';
 
-type Phase = 'loading' | 'new' | 'locked' | 'unlocked';
+/** `recovered`: opened with the recovery code, and not yet asked for a new passphrase. */
+type Phase = 'loading' | 'new' | 'locked' | 'recovered' | 'unlocked';
 
 interface VaultContextValue {
   phase: Phase;
@@ -24,7 +25,9 @@ interface VaultContextValue {
   leaveDemo: (start?: boolean) => void;
   /** The person tapped "Create my vault" inside the sample. */
   readyToStart: boolean;
-  open: (data: VaultData) => void;
+  open: (data: VaultData, openedWith?: SecretKind) => void;
+  /** Go on to the app after `recovered`. */
+  enter: () => void;
   lock: () => Promise<void>;
   reset: () => Promise<void>;
 }
@@ -58,19 +61,21 @@ export const VaultProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     void handleOAuthReturn();
   }, []);
 
-  const open = useCallback((data: VaultData) => {
+  const open = useCallback((data: VaultData, openedWith?: SecretKind) => {
     const result = catchUp(data);
     const s = new VaultStore(result.data, d => session.save(d));
     if (result.changed) session.save(result.data);
     setStore(s);
     setReadyToStart(false);
-    setPhase('unlocked');
+    setPhase(openedWith === 'recovery' ? 'recovered' : 'unlocked');
     applyTheme(result.data.settings.theme);
     void requestPersistentStorage();
     void attachCloud(s);
     const msg = describe(result.report);
     if (msg) setTimeout(() => toast.info(msg), 600);
   }, []);
+
+  const enter = useCallback(() => setPhase('unlocked'), []);
 
   const openDemo = useCallback(async () => {
     const { sampleVault } = await import('../demo/sample');
@@ -139,7 +144,7 @@ export const VaultProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     });
   }, [lock]);
 
-  const value = useMemo(() => ({ phase, store, demo, openDemo, leaveDemo, readyToStart, open, lock, reset }), [phase, store, demo, openDemo, leaveDemo, readyToStart, open, lock, reset]);
+  const value = useMemo(() => ({ phase, store, demo, openDemo, leaveDemo, readyToStart, open, enter, lock, reset }), [phase, store, demo, openDemo, leaveDemo, readyToStart, open, enter, lock, reset]);
   return <VaultContext.Provider value={value}>{children}</VaultContext.Provider>;
 };
 

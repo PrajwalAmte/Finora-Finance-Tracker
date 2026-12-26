@@ -4,7 +4,7 @@ import { Button } from '../components/Button';
 import { HeroCard, AmountField, Chip, List, Money, Panel, Row, Screen, Section, Stat } from '../components/kit';
 import { useData, usePositions, useStore } from '../vault';
 import { financialYear, today } from '../../domain/dates';
-import { harvestSuggestions, lossCandidates, taxReport } from '../../domain/tax/capitalGains';
+import { harvestSuggestions, lossCandidates, taxReport, tradesOnExchange } from '../../domain/tax/capitalGains';
 import { RULES_VERSION } from '../../domain/tax/rules';
 import { capitalGainsCsv, schedule112aCsv } from '../../reports/reports';
 import { shareFile } from '../../platform/device';
@@ -73,14 +73,14 @@ export default function TaxPage() {
           ) : (
             <>
               <Panel className="p-4 text-sm">
-                Sell these units and buy them back the same day to book <b><Money value={harvestGain} /></b> of gains tax-free. Your cost goes up, which saves about <b><Money value={harvestSaved} /></b> of tax when you eventually sell.
+                Sell these units and buy them back to book <b><Money value={harvestGain} /></b> of gains tax-free. Your cost goes up, which saves about <b><Money value={harvestSaved} /></b> of tax when you eventually sell.
               </Panel>
               <List className="mt-2">
                 {harvest.map(h => (
-                  <Row key={h.position.holding.id} title={h.position.holding.name} subtitle={`Sell ${qty(h.units)} units, buy back the same day`} trailing={<Money value={h.gain} short className="text-success-600" />} trailingSub={<span className="text-neutral-500">sale <Money value={h.saleValue} short /></span>} />
+                  <Row key={h.position.holding.id} title={h.position.holding.name} subtitle={`Sell ${qty(h.units)} units, buy back ${tradesOnExchange(h.position.holding) ? 'next day' : 'the same day'}`} trailing={<Money value={h.gain} short className="text-success-600" />} trailingSub={<span className="text-neutral-500">sale <Money value={h.saleValue} short /></span>} />
                 ))}
               </List>
-              <p className="text-xs text-neutral-500 mt-2 px-1">Units are counted oldest first because that is how the sale will be matched. Exit loads and STT are not included.</p>
+              <p className="text-xs text-neutral-500 mt-2 px-1">{harvest.some(h => tradesOnExchange(h.position.holding)) && 'For shares and ETFs, wait for the next trading day. Buying back on the day you sell counts as an intraday trade, so no gain is booked. '}Units are counted oldest first because that is how the sale will be matched. Exit loads and STT are not included.</p>
             </>
           )}
         </Section>
