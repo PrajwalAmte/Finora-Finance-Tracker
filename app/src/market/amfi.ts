@@ -1,7 +1,4 @@
-import { parseLooseDate } from '../capture/textParsers';
-import { stampDate, type ISODate } from '../domain/dates';
-
-export const AMFI_URL = 'https://portal.amfiindia.com/spages/NAVAll.txt';
+import { parseLooseDate, stampDate, type ISODate } from '../domain/dates';
 
 const ISIN = /^IN[A-Z0-9]{10}$/;
 

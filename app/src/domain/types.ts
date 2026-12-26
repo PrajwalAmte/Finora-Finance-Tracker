@@ -104,7 +104,7 @@ export interface Loan extends Base {
   notes?: string;
 }
 
-export type LoanEventKind = 'EMI' | 'PREPAYMENT' | 'RATE_CHANGE';
+type LoanEventKind = 'EMI' | 'PREPAYMENT' | 'RATE_CHANGE';
 
 export interface LoanEvent extends Base {
   loanId: string;
@@ -119,7 +119,7 @@ export interface LoanEvent extends Base {
 }
 
 export type EntryKind = 'EXPENSE' | 'INCOME';
-export type EntrySource = 'MANUAL' | 'QUICK_ADD' | 'OCR' | 'SMS' | 'IMPORT' | 'RECURRING';
+type EntrySource = 'MANUAL' | 'QUICK_ADD' | 'IMPORT' | 'RECURRING';
 
 /** A cash movement: an expense or an income. */
 export interface Entry extends Base {
@@ -130,9 +130,8 @@ export interface Entry extends Base {
   description: string;
   category: string;
   paymentMethod: string;
-  merchant?: string;
   source: EntrySource;
-  /** Dedupe key from the capture source (SMS hash, statement row hash). */
+  /** Identifies the statement row this came from, so importing it again adds nothing. */
   sourceRef?: string;
   recurringId?: string;
 }
@@ -187,16 +186,12 @@ export interface Settings {
   /** Money set aside each month before "safe to spend". */
   monthlySavingsTarget: Dec;
   dismissedInsights: string[];
-  smsCaptureEnabled: boolean;
-  /** Epoch ms of the newest SMS already scanned. */
-  lastSmsScanAt?: number;
   lastExportAt?: string;
   lastPriceRefreshAt?: string;
-  biometricEnabled: boolean;
   emergencyNotes?: string;
 }
 
-export interface Meta {
+interface Meta {
   schemaVersion: 2;
   deviceId: string;
   createdAt: string;

@@ -111,3 +111,27 @@ export function financialYearRange(fy: string): { start: ISODate; end: ISODate }
 export function formatDay(date: ISODate, pattern = 'dd MMM yyyy'): string {
   return format(parseISO(date), pattern);
 }
+
+const MONTHS: Record<string, number> = { jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5, jul: 6, aug: 7, sep: 8, sept: 8, oct: 9, nov: 10, dec: 11 };
+
+/** Reads dates as Indian banks and fund houses print them: 12-10-26, 12/10/2026, 12 Oct 2026, 12-Oct-26, 2026-10-12. */
+export function parseLooseDate(text: string, fallback: ISODate = today()): ISODate {
+  let m = text.match(/\b(\d{4})-(\d{2})-(\d{2})\b/);
+  if (m) return `${m[1]}-${m[2]}-${m[3]}`;
+  m = text.match(/\b(\d{1,2})[\s-]+([A-Za-z]{3,4})[a-z]*[\s,-]+(\d{2,4})\b/);
+  if (m && MONTHS[m[2].toLowerCase()] !== undefined) {
+    const y = m[3].length === 2 ? 2000 + Number(m[3]) : Number(m[3]);
+    return toISODate(new Date(y, MONTHS[m[2].toLowerCase()], Number(m[1])));
+  }
+  m = text.match(/\b([A-Za-z]{3,4})[a-z]*\s+(\d{1,2}),?\s+(\d{4})\b/);
+  if (m && MONTHS[m[1].toLowerCase()] !== undefined) {
+    return toISODate(new Date(Number(m[3]), MONTHS[m[1].toLowerCase()], Number(m[2])));
+  }
+  m = text.match(/\b(\d{1,2})[/-](\d{1,2})[/-](\d{2,4})\b/);
+  if (m) {
+    const y = m[3].length === 2 ? 2000 + Number(m[3]) : Number(m[3]);
+    const d = new Date(y, Number(m[2]) - 1, Number(m[1]));
+    if (!Number.isNaN(d.getTime()) && Number(m[2]) <= 12) return toISODate(d);
+  }
+  return fallback;
+}

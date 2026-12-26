@@ -7,15 +7,15 @@ import { readRedirect, takePending, type OAuthPurpose } from '../cloud/oauth';
 import { beginSignIn, completeSignIn, freshTokens, providerLabel, storageFor } from '../cloud/providers';
 import { replaceRemote, syncOnce, type SyncIO } from '../cloud/sync';
 import { AuthError, type Connection, type ProviderId } from '../cloud/types';
-import { onAppState, platform } from '../platform/device';
+import { onAppState } from '../platform/device';
 
 /**
- * Optional cloud copy of the vault for the PWA (Google Drive or Dropbox). The provider stores one
+ * Cloud sync: an optional copy of the vault in Google Drive or Dropbox. The provider stores one
  * encrypted file; this device keeps its sign-in tokens in the device-only encrypted secrets file.
  */
-export type CloudStatus = 'off' | 'idle' | 'syncing' | 'error' | 'auth' | 'foreign';
+type CloudStatus = 'off' | 'idle' | 'syncing' | 'error' | 'auth' | 'foreign';
 
-export interface CloudState {
+interface CloudState {
   connection: Omit<Connection, 'tokens'> | null;
   status: CloudStatus;
   error?: string;
@@ -42,10 +42,6 @@ const listeners = new Set<() => void>();
 function set(next: Partial<CloudState>) {
   state = { ...state, ...next };
   listeners.forEach(l => l());
-}
-
-export function cloudSupported(): boolean {
-  return platform() === 'web';
 }
 
 export function useCloud(): CloudState {
@@ -120,12 +116,11 @@ function schedule(ms: number) {
   timer = setTimeout(() => { timer = null; void syncNow(); }, ms);
 }
 
-/** Called when the vault opens. Loads this device's link (or the one just made) and syncs. */
 /** A failed sign-in is reported after the vault unlocks, so it must outlive the unlock. */
 let returnError: string | undefined;
 
+/** Called when the vault opens. Loads this device's link (or the one just made) and syncs. */
 export async function attachCloud(s: VaultStore): Promise<void> {
-  if (!cloudSupported()) return;
   store = s;
   const saved = await session.readDeviceSecrets<Secrets>();
   connection = pending?.connection ?? saved?.connection ?? null;
@@ -185,7 +180,6 @@ export async function replaceCloudWithLocal(): Promise<void> {
  * tokens wait in memory until the vault is unlocked (connect) or opened from the cloud (restore).
  */
 export async function handleOAuthReturn(): Promise<void> {
-  if (!cloudSupported()) return;
   const back = readRedirect();
   if (!back?.state) return;
   const p = takePending(back.state);

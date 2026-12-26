@@ -98,7 +98,7 @@ export function spending(data: VaultData, month: string = today().slice(0, 7)) {
   };
 }
 
-export interface TxnFilter { from?: ISODate; to?: ISODate; category?: string; search?: string; kind?: 'EXPENSE' | 'INCOME'; limit?: number }
+interface TxnFilter { from?: ISODate; to?: ISODate; category?: string; search?: string; kind?: 'EXPENSE' | 'INCOME'; limit?: number }
 
 export function transactions(data: VaultData, f: TxnFilter = {}) {
   const q = f.search?.trim().toLowerCase();
@@ -106,7 +106,7 @@ export function transactions(data: VaultData, f: TxnFilter = {}) {
     .filter(e => (!f.from || e.date >= f.from) && (!f.to || e.date <= f.to))
     .filter(e => !f.category || e.category.toLowerCase() === f.category.toLowerCase())
     .filter(e => !f.kind || e.kind === f.kind)
-    .filter(e => !q || `${e.description} ${e.merchant ?? ''} ${e.category}`.toLowerCase().includes(q))
+    .filter(e => !q || `${e.description} ${e.category}`.toLowerCase().includes(q))
     .sort((a, b) => b.date.localeCompare(a.date));
   const limit = Math.min(Math.max(f.limit ?? 50, 1), 200);
   return {

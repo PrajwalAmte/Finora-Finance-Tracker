@@ -4,16 +4,16 @@ import { COLLECTIONS, type Settings, type VaultData } from '../domain/types';
 export const SCHEMA_VERSION = 2;
 export const SELF_OWNER_ID = 'self';
 
-export const DEFAULT_CATEGORIES = [
+const DEFAULT_CATEGORIES = [
   'Food', 'Groceries', 'Transport', 'Shopping', 'Bills & Utilities', 'Rent', 'Health',
   'Entertainment', 'Travel', 'Education', 'Personal Care', 'Gifts', 'Fuel', 'Other',
 ];
 
-export const DEFAULT_INCOME_CATEGORIES = ['Salary', 'Business', 'Interest', 'Dividend', 'Refund', 'Gift', 'Other Income'];
+const DEFAULT_INCOME_CATEGORIES = ['Salary', 'Business', 'Interest', 'Dividend', 'Refund', 'Gift', 'Other Income'];
 
-export const DEFAULT_PAYMENT_METHODS = ['UPI', 'Cash', 'Debit Card', 'Credit Card', 'Net Banking', 'Wallet', 'Other'];
+const DEFAULT_PAYMENT_METHODS = ['UPI', 'Cash', 'Debit Card', 'Credit Card', 'Net Banking', 'Wallet', 'Other'];
 
-export function defaultSettings(): Settings {
+function defaultSettings(): Settings {
   return {
     updatedAt: nowStamp(),
     categories: DEFAULT_CATEGORIES,
@@ -25,8 +25,6 @@ export function defaultSettings(): Settings {
     slabRatePct: '30',
     monthlySavingsTarget: '0',
     dismissedInsights: [],
-    smsCaptureEnabled: false,
-    biometricEnabled: false,
   };
 }
 

@@ -36,16 +36,8 @@ export function sum(values: DecInput[]): Decimal {
   return values.reduce<Decimal>((acc, v) => acc.plus(D(v)), ZERO);
 }
 
-export function sumBy<T>(items: T[], pick: (item: T) => DecInput): Decimal {
-  return items.reduce<Decimal>((acc, item) => acc.plus(D(pick(item))), ZERO);
-}
-
 export function num(value: DecInput): number {
   return D(value).toNumber();
-}
-
-export function isPositive(value: DecInput): boolean {
-  return D(value).greaterThan(0);
 }
 
 export function max(a: DecInput, b: DecInput): Decimal {

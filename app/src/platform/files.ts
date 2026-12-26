@@ -1,96 +1,111 @@
-import { Directory, Encoding, Filesystem } from '@capacitor/filesystem';
 import { fromB64, toB64 } from '../vault/crypto';
 
 /**
- * Private app storage (Directory.Data: the app sandbox, not visible to other apps or the user's
- * file manager, and excluded from nothing by default). On the web build used for development the
- * Filesystem plugin falls back to IndexedDB.
+ * Finora's files, kept in this browser's IndexedDB.
+ *
+ * Do not change these names or the shape of a record. People's vaults are already stored this way
+ * (the format comes from Capacitor's Filesystem, which Finora used before), and nothing else has a
+ * copy. files.test.ts holds the format in place.
  */
-const DIR = Directory.Data;
-const FOLDER = 'finora';
+const DATABASE = 'Disc';
+const STORE = 'FileStorage';
+const DATA = '/DATA/finora';
+const CACHE = '/CACHE/finora';
 
-const path = (name: string) => `${FOLDER}/${name}`;
-
-async function ensureFolder(): Promise<void> {
-  try {
-    await Filesystem.mkdir({ path: FOLDER, directory: DIR, recursive: true });
-  } catch {
-    // Already exists.
-  }
+interface FileRecord {
+  path: string;
+  folder: string;
+  type: 'file';
+  size: number;
+  ctime: number;
+  mtime: number;
+  /** Text as it is; bytes as base64. */
+  content: string;
 }
 
-export async function exists(name: string): Promise<boolean> {
-  try {
-    await Filesystem.stat({ path: path(name), directory: DIR });
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-export async function readBytes(name: string): Promise<Uint8Array<ArrayBuffer> | null> {
-  try {
-    const res = await Filesystem.readFile({ path: path(name), directory: DIR });
-    if (typeof res.data !== 'string') return new Uint8Array(await res.data.arrayBuffer());
-    return fromB64(res.data);
-  } catch {
-    return null;
-  }
-}
-
-export async function readText(name: string): Promise<string | null> {
-  try {
-    const res = await Filesystem.readFile({ path: path(name), directory: DIR, encoding: Encoding.UTF8 });
-    return typeof res.data === 'string' ? res.data : await res.data.text();
-  } catch {
-    return null;
-  }
+function openDatabase(): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open(DATABASE, 1);
+    req.onupgradeneeded = () => {
+      req.result.createObjectStore(STORE, { keyPath: 'path' }).createIndex('by_folder', 'folder');
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
 }
 
 /**
- * Crash-safe write: write a temp file, move the current file to `.bak`, then move the temp file in.
- * If the app dies mid-write the previous version is still on disk under one of the two names.
+ * Runs one transaction and resolves once it is committed, so either all of it is stored or none.
+ * The database is opened each time because iOS can drop a connection held while the app is away.
  */
-export async function writeAtomic(name: string, data: Uint8Array | string, keepBackup = false): Promise<void> {
-  await ensureFolder();
-  const tmp = `${name}.tmp`;
-  if (typeof data === 'string') {
-    await Filesystem.writeFile({ path: path(tmp), directory: DIR, data, encoding: Encoding.UTF8 });
-  } else {
-    await Filesystem.writeFile({ path: path(tmp), directory: DIR, data: toB64(data) });
-  }
-  if (keepBackup && (await exists(name))) {
-    await removeFile(`${name}.bak`);
-    await Filesystem.rename({ from: path(name), to: path(`${name}.bak`), directory: DIR, toDirectory: DIR });
-  } else {
-    await removeFile(name);
-  }
-  await Filesystem.rename({ from: path(tmp), to: path(name), directory: DIR, toDirectory: DIR });
-}
-
-export async function removeFile(name: string): Promise<void> {
+async function transact<T>(mode: IDBTransactionMode, work: (files: IDBObjectStore) => IDBRequest<T>): Promise<T> {
+  const db = await openDatabase();
   try {
-    await Filesystem.deleteFile({ path: path(name), directory: DIR });
-  } catch {
-    // Not there.
+    return await new Promise<T>((resolve, reject) => {
+      const tx = db.transaction(STORE, mode);
+      const req = work(tx.objectStore(STORE));
+      tx.oncomplete = () => resolve(req.result);
+      tx.onabort = () => reject(tx.error ?? new Error('This browser’s storage is not available'));
+    });
+  } finally {
+    db.close();
   }
 }
 
-/** Public, rebuildable data (NAV and price caches). Lives in the OS cache directory, unencrypted. */
-export async function readCache(name: string): Promise<string | null> {
+async function read(folder: string, name: string): Promise<string | null> {
   try {
-    const res = await Filesystem.readFile({ path: `${FOLDER}/${name}`, directory: Directory.Cache, encoding: Encoding.UTF8 });
-    return typeof res.data === 'string' ? res.data : await res.data.text();
+    const file = await transact<FileRecord | undefined>('readonly', files => files.get(`${folder}/${name}`));
+    return file?.content ?? null;
   } catch {
     return null;
   }
 }
 
+function record(folder: string, name: string, content: string): FileRecord {
+  const now = Date.now();
+  return { path: `${folder}/${name}`, folder, type: 'file', size: content.length, ctime: now, mtime: now, content };
+}
+
+export async function exists(name: string): Promise<boolean> {
+  return (await read(DATA, name)) !== null;
+}
+
+export function readText(name: string): Promise<string | null> {
+  return read(DATA, name);
+}
+
+export async function readBytes(name: string): Promise<Uint8Array<ArrayBuffer> | null> {
+  const content = await read(DATA, name);
+  return content === null ? null : fromB64(content);
+}
+
+/** Replace a file. `keepBackup` moves the version it replaces to `<name>.bak` in the same transaction. */
+export async function write(name: string, data: Uint8Array | string, keepBackup = false): Promise<void> {
+  const next = record(DATA, name, typeof data === 'string' ? data : toB64(data));
+  await transact('readwrite', files => {
+    const current: IDBRequest<FileRecord | undefined> = files.get(next.path);
+    current.onsuccess = () => {
+      if (keepBackup && current.result) files.put(record(DATA, `${name}.bak`, current.result.content));
+      files.put(next);
+    };
+    return current;
+  });
+}
+
+export async function remove(name: string): Promise<void> {
+  await transact('readwrite', files => files.delete(`${DATA}/${name}`));
+}
+
+/** Delete everything Finora has stored in this browser. */
+export async function removeAll(): Promise<void> {
+  await transact('readwrite', files => files.clear());
+}
+
+/** Public data that can be downloaded again (fund prices). Not encrypted. */
+export function readCache(name: string): Promise<string | null> {
+  return read(CACHE, name);
+}
+
 export async function writeCache(name: string, data: string): Promise<void> {
-  try {
-    await Filesystem.mkdir({ path: FOLDER, directory: Directory.Cache, recursive: true });
-  } catch {
-    // Already exists.
-  }
-  await Filesystem.writeFile({ path: `${FOLDER}/${name}`, directory: Directory.Cache, data, encoding: Encoding.UTF8 });
+  await transact('readwrite', files => files.put(record(CACHE, name, data)));
 }

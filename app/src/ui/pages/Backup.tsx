@@ -6,22 +6,23 @@ import { session } from '../../vault/session';
 import { merge, replaceAll, type MergePreview } from '../../vault/merge';
 import type { VaultData } from '../../domain/types';
 import { nowStamp, today } from '../../domain/dates';
-import { pickFile, shareFile } from '../../platform/device';
+import { deviceWord, pickFile, shareFile } from '../../platform/device';
 import { WrongSecretError } from '../../vault/crypto';
-import { useData, useStore } from '../vault';
+import { useData, useStore, useVault } from '../vault';
 import { setSettings } from '../actions';
 import { toast } from '../toast';
 import { strength } from '../labels';
 
 const LABELS: Record<string, string> = {
   owners: 'family members', holdings: 'holdings', txns: 'transactions', sips: 'SIPs', loans: 'loans', loanEvents: 'loan payments',
-  entries: 'expenses & income', recurring: 'regular payments', goals: 'goals', merchantRules: 'learned merchants', snapshots: 'net-worth days',
+  entries: 'expenses & income', recurring: 'regular payments', goals: 'goals', merchantRules: 'learned categories', snapshots: 'net-worth days',
 };
 
-/** Sync between phones is export here, import there. Import merges record by record. */
+/** Save the vault to an encrypted file, or open one. Opening merges record by record. */
 export default function BackupPage() {
   const data = useData();
   const store = useStore();
+  const { demo } = useVault();
   const [pass, setPass] = useState('');
   const [confirm, setConfirm] = useState('');
   const [busy, setBusy] = useState(false);
@@ -37,7 +38,7 @@ export default function BackupPage() {
       const bytes = await session.exportFile(store.get(), pass);
       await shareFile(`finora-${today()}.finora`, bytes, 'application/octet-stream', 'Finora backup');
       setSettings(store, { lastExportAt: nowStamp() });
-      toast.success('Backup ready. Save it to Drive, Files or send it to your other phone.');
+      toast.success('Backup file ready');
       setPass(''); setConfirm('');
     } catch (e) {
       toast.error((e as Error).message);
@@ -69,25 +70,34 @@ export default function BackupPage() {
   };
 
   const t = preview?.totals;
+  if (demo) {
+    return (
+      <Screen title="Backup file" back>
+        <Panel className="p-4 text-sm leading-relaxed text-neutral-600 dark:text-neutral-400">
+          In your own vault, this saves everything to one encrypted file you can keep anywhere or open on another device. The sample has nothing to back up.
+        </Panel>
+      </Screen>
+    );
+  }
   return (
-    <Screen title="Backup and sync" back>
+    <Screen title="Backup file" back>
       <Panel className="p-4 text-sm text-neutral-600 dark:text-neutral-400">
-        Your data lives only on this phone. Export an encrypted copy regularly. To use Finora on another phone, export here and import there; edits on both phones merge.
+        We have no copy of your data, so keep one of your own. To move to another device, save here and open there.
       </Panel>
 
-      <Section title="Export">
+      <Section title="Save a backup">
         <Panel className="p-4 space-y-3">
           <TextField label="Passphrase for this file" type="password" value={pass} onChange={setPass} autoComplete="new-password" hint={pass ? strength(pass).label : 'Anyone with the file and this passphrase can read your data.'} />
           <TextField label="Type it again" type="password" value={confirm} onChange={setConfirm} autoComplete="new-password" error={confirm && confirm !== pass ? 'Does not match' : undefined} />
-          <Button fullWidth size="lg" iconLeft={<FileDown size={18} />} disabled={pass.length < 8 || pass !== confirm} isLoading={busy && !file} onClick={doExport}>Export encrypted backup</Button>
+          <Button fullWidth size="lg" iconLeft={<FileDown size={18} />} disabled={pass.length < 8 || pass !== confirm} isLoading={busy && !file} onClick={doExport}>Save encrypted backup</Button>
         </Panel>
       </Section>
 
-      <Section title="Import">
+      <Section title="Open a backup">
         <Panel className="p-4 space-y-3">
           {!preview ? (
             <>
-              <Button variant="outline" fullWidth iconLeft={<FileUp size={18} />} onClick={async () => { const f = await pickFile(['*/*']); if (f) setFile(f); }}>{file ? file.name : 'Choose .finora or old .enc file'}</Button>
+              <Button variant="outline" fullWidth iconLeft={<FileUp size={18} />} onClick={async () => { const f = await pickFile(['*/*']); if (f) setFile(f); }}>{file ? file.name : 'Choose file'}</Button>
               {file && (
                 <>
                   <TextField label="Its passphrase" type="password" value={importPass} onChange={setImportPass} autoComplete="off" />
@@ -98,12 +108,12 @@ export default function BackupPage() {
           ) : (
             <>
               <div className="text-sm">
-                <div className="font-semibold">Merging will:</div>
+                <div className="font-semibold">Merging this file will:</div>
                 <ul className="mt-1 text-neutral-600 dark:text-neutral-400 space-y-0.5">
                   <li>add {t!.added} new records</li>
                   <li>update {t!.updated} with newer edits from the file</li>
-                  <li>delete {t!.deleted} that were deleted on the other phone</li>
-                  <li>keep {t!.keptLocal} where this phone has the newer edit</li>
+                  <li>delete {t!.deleted} that were deleted on the other device</li>
+                  <li>keep {t!.keptLocal} where this {deviceWord()} has the newer edit</li>
                 </ul>
                 <div className="mt-2 text-xs text-neutral-500">
                   {Object.entries(preview.stats).filter(([, s]) => s.added + s.updated + s.deleted > 0).map(([k, s]) => `${LABELS[k] ?? k}: +${s.added} ~${s.updated} −${s.deleted}`).join(' · ') || 'Nothing changes.'}

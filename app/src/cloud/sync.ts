@@ -15,7 +15,7 @@ export interface SyncIO {
   open(vault: Uint8Array<ArrayBuffer>): Promise<VaultData | null>;
 }
 
-export type SyncResult =
+type SyncResult =
   | { kind: 'synced'; rev: string; pulled: number; pushed: boolean }
   /** The cloud already holds a different Finora vault (created elsewhere with another key). */
   | { kind: 'foreign'; rev: string; remoteUpdatedAt: string };

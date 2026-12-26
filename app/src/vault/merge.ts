@@ -1,6 +1,6 @@
 import { COLLECTIONS, type Base, type CollectionName, type VaultData } from '../domain/types';
 
-export interface CollectionStats {
+interface CollectionStats {
   added: number;
   updated: number;
   deleted: number;
@@ -67,8 +67,6 @@ export function merge(local: VaultData, incoming: VaultData): MergePreview {
     // Device-specific choices stay with the device.
     data.settings = {
       ...incoming.settings,
-      biometricEnabled: local.settings.biometricEnabled,
-      smsCaptureEnabled: local.settings.smsCaptureEnabled,
       lastExportAt: local.settings.lastExportAt,
     };
   }

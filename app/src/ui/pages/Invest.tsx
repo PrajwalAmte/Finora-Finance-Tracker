@@ -6,7 +6,7 @@ import { PieChart } from '../components/PieChart';
 import { HeroCard, Empty, IconButton, List, Money, Panel, PrivacyToggle, Row, Screen, Section, Stat, usePrivacy } from '../components/kit';
 import { HoldingSheet } from '../components/HoldingSheet';
 import { SipSheet } from '../components/SipSheet';
-import { useData, usePositions, useStore } from '../vault';
+import { useData, usePositions, useStore, useVault } from '../vault';
 import { summarize } from '../../domain/portfolio';
 import { live } from '../../domain/records';
 import { nextInstallment, sipInvested } from '../../domain/sips';
@@ -14,11 +14,11 @@ import type { AssetType, Sip } from '../../domain/types';
 import { refreshPrices } from '../../market/prices';
 import { day, pct, tone, xirrPct } from '../format';
 import { toast } from '../toast';
+import { useOpenParam } from '../openParam';
 import { OwnerChips, useOwner } from '../owner';
 import { daysBetween, stampDate, today } from '../../domain/dates';
 import { TYPE_LABEL } from '../labels';
 import { assetVisual, calendarVisual, rowIcon } from '../visuals';
-
 
 export default function InvestPage() {
   const data = useData();
@@ -30,6 +30,8 @@ export default function InvestPage() {
   const [adding, setAdding] = useState(false);
   const [sipSheet, setSipSheet] = useState<{ sip?: Sip } | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  const { demo } = useVault();
+  useOpenParam(what => { if (what === 'sip') setSipSheet({}); });
 
   const positions = useMemo(() => all.filter(p => (!ownerId || p.holding.ownerId === ownerId) && p.units.gt(0)), [all, ownerId]);
   const summary = useMemo(() => summarize(positions, data.txns), [positions, data.txns]);
@@ -46,6 +48,10 @@ export default function InvestPage() {
   const closed = all.filter(p => p.units.lte(0) && p.realizedLots.length > 0 && (!ownerId || p.holding.ownerId === ownerId));
 
   const refresh = async () => {
+    if (demo) {
+      toast.info('Sample prices are made up. In your own vault this gets today’s prices from AMFI and Yahoo Finance.');
+      return;
+    }
     setRefreshing(true);
     try {
       const res = await refreshPrices(store.get());
@@ -76,8 +82,8 @@ export default function InvestPage() {
       {positions.length === 0 ? (
         <Empty
           icon={<LineChart />} title="No investments yet"
-          body="Import a CAMS/KFintech or CDSL/NSDL statement to load everything with its full history, or add a holding by hand."
-          action={<><Button iconLeft={<FileUp size={18} />} onClick={() => navigate('/invest/import')}>Import statement</Button><Button variant="outline" onClick={() => setAdding(true)}>Add manually</Button></>}
+          body="Import a statement to add everything at once, or add one by hand."
+          action={<><Button iconLeft={<FileUp size={18} />} onClick={() => navigate('/invest/import')}>Import statement</Button><Button variant="outline" onClick={() => setAdding(true)}>Add one</Button></>}
         />
       ) : (
         <>
@@ -91,13 +97,13 @@ export default function InvestPage() {
             </div>
             <div className="grid grid-cols-2 gap-2 mt-4">
               <Button variant="secondary" size="sm" iconLeft={<FileUp size={16} />} onClick={() => navigate('/invest/import')}>Import</Button>
-              <Button variant="secondary" size="sm" iconLeft={<Receipt size={16} />} onClick={() => navigate('/invest/tax')}>Tax</Button>
+              <Button variant="secondary" size="sm" iconLeft={<Receipt size={16} />} onClick={() => navigate('/invest/tax')}>Gains tax</Button>
             </div>
           </HeroCard>
 
           {groups.length > 1 && (
             <Panel className="p-4">
-              <PieChart data={groups.map(([t, list]) => ({ name: TYPE_LABEL[t], value: list.reduce((s, p) => s + p.value.toNumber(), 0) }))} height={170} hideValues={hidden} />
+              <PieChart data={groups.map(([t, list]) => ({ name: TYPE_LABEL[t], value: list.reduce((s, p) => s + p.value.toNumber(), 0) }))} hideValues={hidden} />
             </Panel>
           )}
 
@@ -123,7 +129,7 @@ export default function InvestPage() {
 
       <Section title="SIPs" action={<button className="text-sm text-primary-600" onClick={() => setSipSheet({})}>Add SIP</button>}>
         {sips.length === 0 ? (
-          <Panel className="p-4 text-sm text-neutral-500 flex gap-2 items-center"><Repeat size={18} /> No SIPs. Statement imports create them automatically.</Panel>
+          <Panel className="p-4 text-sm text-neutral-500 flex gap-2 items-center"><Repeat size={18} /> No SIPs yet. Importing a fund statement adds them.</Panel>
         ) : (
           <List>
             {sips.map(s => {

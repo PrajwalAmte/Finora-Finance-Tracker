@@ -3,9 +3,9 @@ import { addDays, monthEnd, monthStart, monthlyOccurrences, today, type ISODate 
 import { live } from '../records';
 import type { VaultData } from '../types';
 
-export type CalendarKind = 'EMI' | 'SIP' | 'BILL' | 'INCOME';
+type CalendarKind = 'EMI' | 'SIP' | 'BILL' | 'INCOME';
 
-export interface CalendarItem {
+interface CalendarItem {
   date: ISODate;
   kind: CalendarKind;
   title: string;
@@ -52,7 +52,7 @@ export function upcoming(data: VaultData, days: number, asOf: ISODate = today())
   return calendar(data, addDays(asOf, -1), addDays(asOf, days - 1));
 }
 
-export interface SafeToSpend {
+interface SafeToSpend {
   month: string;
   income: Decimal;
   /** True when no income was recorded yet and the expected recurring income was used. */

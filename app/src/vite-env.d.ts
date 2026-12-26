@@ -7,9 +7,9 @@ declare module 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url' {
 }
 
 interface ImportMetaEnv {
-  /** OAuth client id for "Save vault to Google Drive" (PWA). Empty hides the option. */
+  /** OAuth client id for Cloud sync with Google Drive. Empty hides the option. */
   readonly VITE_GOOGLE_CLIENT_ID?: string;
-  /** Dropbox app key for "Save vault to Dropbox" (PWA). Empty hides the option. */
+  /** Dropbox app key for Cloud sync with Dropbox. Empty hides the option. */
   readonly VITE_DROPBOX_APP_KEY?: string;
 }
 

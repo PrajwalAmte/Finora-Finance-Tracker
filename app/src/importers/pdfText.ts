@@ -16,7 +16,7 @@ let pdfjsPromise: Promise<PdfJs> | null = null;
  * This is the "legacy" build on purpose. It bundles polyfills for newer JavaScript features
  * (Uint8Array.toHex, Math.sumPrecise, Map.getOrInsert…). The regular build assumes a very recent
  * browser and fails on every PDF elsewhere with errors like "toHex is not a function", which is
- * what an older iPhone or Android WebView hits.
+ * what an older phone hits.
  */
 async function loadPdfJs(): Promise<PdfJs> {
   if (!pdfjsPromise) {
@@ -52,7 +52,7 @@ async function readTextItems(page: { streamTextContent(): ReadableStream<{ items
 /** The worker and library need `Promise.withResolvers` (iOS 17.4 and newer, current Android Chrome). */
 function assertSupported(): void {
   if (typeof (Promise as { withResolvers?: unknown }).withResolvers !== 'function') {
-    throw new ImportError('PDF import needs a newer phone software version (iOS 17.4 or later). Update iOS, or import the statement on another device and move your data with a backup file.', 'UNREADABLE');
+    throw new ImportError('This browser is too old to read PDFs. Update it (on iPhone, iOS 17.4 or later), or import on another device and move your data with a backup file.', 'UNREADABLE');
   }
 }
 

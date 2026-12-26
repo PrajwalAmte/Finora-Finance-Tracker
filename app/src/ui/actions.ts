@@ -1,5 +1,5 @@
 import { nowStamp } from '../domain/dates';
-import { create, remove, touch, upsert } from '../domain/records';
+import { remove, touch, upsert } from '../domain/records';
 import type { Base, CollectionName, Settings, VaultData } from '../domain/types';
 import type { VaultStore } from '../vault/store';
 import { toast } from './toast';
@@ -10,17 +10,12 @@ export function patchSettings(settings: Settings, changes: Partial<Settings>): S
 
 type Rec<K extends CollectionName> = VaultData[K][number];
 
-/** Create or update a record in one collection. */
+/** Add a record to a collection, or replace the one with the same id. */
 export function save<K extends CollectionName>(store: VaultStore, name: K, record: Rec<K>): void {
   store.update(d => ({ ...d, [name]: upsert(d[name] as Base[], record) }) as VaultData);
 }
 
-export function saveNew<K extends CollectionName>(store: VaultStore, name: K, fields: Omit<Rec<K>, keyof Base> & Partial<Base>): Rec<K> {
-  const rec = create(fields as never) as Rec<K>;
-  save(store, name, rec);
-  return rec;
-}
-
+/** Change some fields of a record. */
 export function edit<K extends CollectionName>(store: VaultStore, name: K, record: Rec<K>, changes: Partial<Rec<K>>): void {
   save(store, name, touch(record as Base, changes as Partial<Base>) as Rec<K>);
 }

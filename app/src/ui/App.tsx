@@ -1,17 +1,15 @@
-import React, { Suspense, lazy, useEffect } from 'react';
-import { HashRouter, NavLink, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
+import React, { Suspense, lazy, useLayoutEffect, useRef } from 'react';
+import { HashRouter, NavLink, Navigate, Route, Routes, useLocation, useNavigationType } from 'react-router-dom';
 import { CalendarClock, Home, Landmark, LineChart, Wallet } from 'lucide-react';
 import { VaultProvider, useVault } from './vault';
 import { Toaster } from './toast';
 import { Onboarding } from './pages/Onboarding';
 import { LockScreen } from './pages/Lock';
 import { HomePage } from './pages/Home';
-import { isIosBrowser, isStandalone, onBackButton } from '../platform/device';
-import { InstallGate } from './pages/InstallGate';
+import { isIos, isStandalone } from '../platform/device';
 import { cx } from './format';
 import { OwnerProvider } from './owner';
-import { ForwardedSms } from './components/ForwardedSms';
-import { CloudPrompts } from './components/CloudVault';
+import { CloudPrompts } from './components/CloudSync';
 
 const InvestPage = lazy(() => import('./pages/Invest'));
 const HoldingPage = lazy(() => import('./pages/Holding'));
@@ -26,6 +24,8 @@ const PlanPage = lazy(() => import('./pages/Plan'));
 const SettingsPage = lazy(() => import('./pages/Settings'));
 const BackupPage = lazy(() => import('./pages/Backup'));
 const SearchPage = lazy(() => import('./pages/Search'));
+const FeaturesPage = lazy(() => import('./pages/Features'));
+const PrivacyPage = lazy(() => import('./pages/Privacy'));
 
 const TABS = [
   { to: '/', label: 'Home', icon: Home, end: true },
@@ -60,19 +60,28 @@ const TabBar: React.FC = () => (
   </nav>
 );
 
-/** Android back button: go back in-app, minimise at a tab root. */
-const BackHandler: React.FC = () => {
-  const navigate = useNavigate();
-  const location = useLocation();
-  useEffect(() => onBackButton(() => {
-    if (document.querySelector('[role="dialog"]')) {
-      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
-      return true;
+const SCROLLER = 'app-scroll';
+
+/** All pages share one scroll container: a new page starts at the top, going back returns to where you were. */
+const ScrollMemory: React.FC = () => {
+  const { key, pathname } = useLocation();
+  const type = useNavigationType();
+  const positions = useRef(new Map<string, number>());
+  const shown = useRef(pathname);
+  // Layout effect: it has to run before pages scroll themselves to a section (see useOpenParam).
+  useLayoutEffect(() => {
+    const el = document.getElementById(SCROLLER);
+    if (!el) return;
+    if (shown.current !== pathname) {
+      shown.current = pathname;
+      el.scrollTop = type === 'POP' ? positions.current.get(key) ?? 0 : 0;
     }
-    if (TABS.some(t => t.to === location.pathname)) return false;
-    navigate(-1);
-    return true;
-  }), [navigate, location.pathname]);
+    const seen = positions.current;
+    const save = () => { seen.set(key, el.scrollTop); };
+    save();
+    el.addEventListener('scroll', save, { passive: true });
+    return () => el.removeEventListener('scroll', save);
+  }, [key, pathname, type]);
   return null;
 };
 
@@ -81,7 +90,7 @@ const Loading = () => <div className="h-full flex items-center justify-center"><
 const Unlocked: React.FC = () => (
   <OwnerProvider>
     <HashRouter>
-      <BackHandler />
+      <ScrollMemory />
       <Suspense fallback={<Loading />}>
         <Routes>
           <Route path="/" element={<HomePage />} />
@@ -98,30 +107,55 @@ const Unlocked: React.FC = () => (
           <Route path="/settings" element={<SettingsPage />} />
           <Route path="/settings/backup" element={<BackupPage />} />
           <Route path="/search" element={<SearchPage />} />
+          <Route path="/features" element={<FeaturesPage />} />
+          <Route path="/privacy" element={<PrivacyPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </Suspense>
       <TabBar />
-      <ForwardedSms />
       <CloudPrompts />
     </HashRouter>
   </OwnerProvider>
 );
 
+/** Always visible in the sample, so nobody mistakes it for their own vault or enters real data by accident. */
+const SampleBar: React.FC = () => {
+  const { leaveDemo } = useVault();
+  return (
+    <div className="shrink-0 bg-primary-600 text-white" style={{ paddingTop: 'env(safe-area-inset-top)' }}>
+      <div className="max-w-2xl mx-auto h-12 pl-4 pr-2 flex items-center justify-between gap-3">
+        <span className="text-[13px] font-medium">Sample data. Nothing is saved.</span>
+        <button onClick={() => leaveDemo(true)} className="pressable shrink-0 h-9 px-3.5 rounded-xl bg-white text-neutral-900 text-[13px] font-semibold">Create my vault</button>
+      </div>
+    </div>
+  );
+};
+
 const Gate: React.FC = () => {
   const { phase } = useVault();
   if (phase === 'loading') return <Loading />;
-  if (phase === 'new') return isIosBrowser() && !isStandalone() ? <InstallGate /> : <Onboarding />;
+  if (phase === 'new') return <Onboarding mustInstall={isIos() && !isStandalone()} />;
   if (phase === 'locked') return <LockScreen />;
   return <Unlocked />;
+};
+
+/** The bar takes the notch inset in the sample, so screens below it must not add it again. */
+const Frame: React.FC = () => {
+  const { demo } = useVault();
+  return (
+    <div className="h-full flex flex-col text-neutral-900 dark:text-neutral-100" style={demo ? { ['--safe-top' as string]: '0px' } : undefined}>
+      {demo && <SampleBar />}
+      <div id={SCROLLER} className="flex-1 min-h-0 overflow-y-auto">
+        <Gate />
+      </div>
+    </div>
+  );
 };
 
 export default function App() {
   return (
     <VaultProvider>
-      <div className="h-full overflow-y-auto text-neutral-900 dark:text-neutral-100">
-        <Gate />
-      </div>
+      <Frame />
       <Toaster />
     </VaultProvider>
   );

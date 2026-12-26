@@ -331,7 +331,7 @@ describe('browsers without ReadableStream async iteration', () => {
 });
 
 describe('pdf.js build', () => {
-  it('imports the legacy build, which carries the polyfills older iPhones and Android WebViews need', async () => {
+  it('imports the legacy build, which carries the polyfills older phones need', async () => {
     // The regular build fails there on every PDF ("toHex is not a function"). Node 22 also lacks
     // those APIs, so the PDF tests above only pass because they run the legacy build too.
     const source = (await import('./pdfText.ts?raw')).default;

@@ -5,12 +5,11 @@ import { AmountField, DateField, SelectField, Segmented, Sheet, TextField } from
 import { D, dec } from '../../domain/money';
 import { today } from '../../domain/dates';
 import { create, live, touch } from '../../domain/records';
-import type { Entry, EntryKind, EntrySource } from '../../domain/types';
+import type { Entry, EntryKind } from '../../domain/types';
 import { learn, suggestCategory } from '../../capture/categorize';
 import { useData, useStore } from '../vault';
 import { removeWithUndo } from '../actions';
 import { toast } from '../toast';
-import { tap } from '../../platform/device';
 import { SELF_OWNER_ID } from '../../vault/schema';
 
 export interface EntryDraft {
@@ -20,12 +19,9 @@ export interface EntryDraft {
   description?: string;
   category?: string;
   paymentMethod?: string;
-  merchant?: string;
-  source?: EntrySource;
-  sourceRef?: string;
 }
 
-/** Add or edit an expense/income. Saving teaches the auto-categoriser this merchant's category. */
+/** Add or edit an expense or income. `draft` is what quick add read. Saving teaches Finora this merchant's category. */
 export const EntrySheet: React.FC<{ open: boolean; onClose: () => void; entry?: Entry; draft?: EntryDraft }> = ({ open, onClose, entry, draft }) => {
   const data = useData();
   const store = useStore();
@@ -47,7 +43,7 @@ export const EntrySheet: React.FC<{ open: boolean; onClose: () => void; entry?: 
     setDescription(entry?.description ?? draft?.description ?? '');
     setOwnerId(entry?.ownerId ?? SELF_OWNER_ID);
     const desc = entry?.description ?? draft?.description ?? '';
-    const s = suggestCategory(data, draft?.merchant ?? desc, k);
+    const s = suggestCategory(data, desc, k);
     setCategory(entry?.category ?? draft?.category ?? s.category);
     setMethod(entry?.paymentMethod ?? draft?.paymentMethod ?? s.paymentMethod ?? 'UPI');
     setTouchedCategory(!!entry);
@@ -75,11 +71,10 @@ export const EntrySheet: React.FC<{ open: boolean; onClose: () => void; entry?: 
     store.update(d => {
       const rec = entry
         ? touch(entry, fields)
-        : create<Entry>({ ...fields, merchant: draft?.merchant, source: draft?.source ?? 'MANUAL', sourceRef: draft?.sourceRef });
+        : create<Entry>({ ...fields, source: draft ? 'QUICK_ADD' : 'MANUAL' });
       const next = { ...d, entries: entry ? d.entries.map(e => (e.id === rec.id ? rec : e)) : [...d.entries, rec] };
-      return learn(next, draft?.merchant ?? rec.description, rec.category, rec.paymentMethod);
+      return learn(next, rec.description, rec.category, rec.paymentMethod);
     });
-    tap();
     toast.success(entry ? 'Saved' : `${kind === 'INCOME' ? 'Income' : 'Expense'} added`);
     onClose();
   };

@@ -4,7 +4,7 @@ import { create, live } from './records';
 import { computePositions, type Position } from './portfolio';
 import type { Snapshot, VaultData } from './types';
 
-export interface NetWorth {
+interface NetWorth {
   assets: Decimal;
   liabilities: Decimal;
   netWorth: Decimal;

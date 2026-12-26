@@ -5,7 +5,7 @@ import { emiFor, monthlyRate } from '../domain/loans';
 import type { AssetType, Compounding, Entry, Holding, InterestType, Loan, Sip, TaxClass, Txn, VaultData } from '../domain/types';
 import { SCHEMA_VERSION, SELF_OWNER_ID, emptyVault, normalize } from './schema';
 
-/* Shapes written by the old web app (local vault .enc files and server backups). */
+/* Shapes written by the first version of Finora (local vault .enc files and server backups). */
 interface V1Expense { id?: number; description: string; amount: number; date: string; category: string; paymentMethod: string }
 interface V1Investment { id?: number; name: string; symbol?: string; type?: string; quantity: number; purchasePrice: number; currentPrice?: number; purchaseDate?: string; lastUpdated?: string; isin?: string; importSource?: string }
 interface V1Loan { id?: number; name: string; principalAmount: number; interestRate: number; interestType?: string; compoundingFrequency?: string; startDate: string; tenureMonths: number; emiAmount?: number; currentBalance?: number; lastUpdated?: string }
@@ -26,7 +26,7 @@ function taxClassFor(type: AssetType): TaxClass {
 
 const day = (d: string | undefined, fallback: string) => (d && isISODate(d.slice(0, 10)) ? d.slice(0, 10) : fallback);
 
-export function isV2(raw: unknown): boolean {
+function isV2(raw: unknown): boolean {
   return !!raw && typeof raw === 'object' && (raw as { meta?: { schemaVersion?: number } }).meta?.schemaVersion === SCHEMA_VERSION;
 }
 

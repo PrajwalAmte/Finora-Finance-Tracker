@@ -2,8 +2,8 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": null,
   "installCommand": "npm ci",
-  "buildCommand": "npm run build:pwa",
-  "outputDirectory": "dist-pwa",
+  "buildCommand": "npm run build",
+  "outputDirectory": "dist",
   "regions": ["bom1"],
   "headers": [
     {

@@ -2,7 +2,7 @@ import { toB64 } from '../vault/crypto';
 import type { ProviderId } from './types';
 
 /** PKCE (RFC 7636): random verifier, SHA-256 challenge, both base64url. */
-export function base64url(bytes: Uint8Array): string {
+function base64url(bytes: Uint8Array): string {
   return toB64(bytes).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 

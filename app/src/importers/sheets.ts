@@ -1,14 +1,13 @@
 import * as XLSX from 'xlsx';
 import { D, Decimal, dec, price, units } from '../domain/money';
-import { parseLooseDate } from '../capture/textParsers';
-import { toISODate } from '../domain/dates';
+import { parseLooseDate, toISODate } from '../domain/dates';
 import type { AssetType } from '../domain/types';
 import { ImportError, type BankPreview, type ParsedBankTxn, type ParsedHolding, type StatementPreview } from './types';
 
 type Row = (string | number | Date | null | undefined)[];
 
 /** Read every sheet of an .xlsx/.xls/.csv as rows of cells. SheetJS handles all three formats. */
-export function readRows(bytes: Uint8Array): { name: string; rows: Row[] }[] {
+function readRows(bytes: Uint8Array): { name: string; rows: Row[] }[] {
   let wb: XLSX.WorkBook;
   try {
     wb = XLSX.read(bytes, { type: 'array', cellDates: true, dense: true });

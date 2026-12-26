@@ -11,7 +11,7 @@ import { removeWithUndo } from '../actions';
 import { toast } from '../toast';
 import { SELF_OWNER_ID } from '../../vault/schema';
 
-export const SipSheet: React.FC<{ open: boolean; onClose: () => void; sip?: Sip; holdingId?: string }> = ({ open, onClose, sip, holdingId }) => {
+export const SipSheet: React.FC<{ open: boolean; onClose: () => void; sip?: Sip }> = ({ open, onClose, sip }) => {
   const data = useData();
   const store = useStore();
   const funds = live(data.holdings).filter(h => h.type === 'MUTUAL_FUND' || h.type === 'ETF' || h.type === 'STOCK');
@@ -26,17 +26,15 @@ export const SipSheet: React.FC<{ open: boolean; onClose: () => void; sip?: Sip;
 
   useEffect(() => {
     if (!open) return;
-    const h = funds.find(f => f.id === (sip?.holdingId ?? holdingId));
-    setName(sip?.name ?? h?.name ?? '');
-    setHid(sip?.holdingId ?? holdingId ?? '');
+    setName(sip?.name ?? '');
+    setHid(sip?.holdingId ?? '');
     setAmount(sip?.amount ?? '');
     setDay(String(sip?.dayOfMonth ?? 5));
     setStart(sip?.startDate ?? today());
     setEnd(sip?.endDate ?? '');
     setStatus(sip?.status ?? 'ACTIVE');
     setAuto(sip?.autoRecord ?? true);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, sip, holdingId]);
+  }, [open, sip]);
 
   const valid = name.trim() && D(amount).gt(0) && Number(dayOfMonth) >= 1 && Number(dayOfMonth) <= 31;
 

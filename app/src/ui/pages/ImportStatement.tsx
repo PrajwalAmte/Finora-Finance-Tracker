@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { AlertTriangle, CheckSquare, FileUp, Lock, Square } from 'lucide-react';
 import { Button } from '../components/Button';
+import { ReadHere } from '../components/Privacy';
 import { List, Money, Panel, Row, Screen, Section, SelectField, TextField } from '../components/kit';
 import { pickFile } from '../../platform/device';
 import { parseInvestmentStatement, ImportError, type ParsedHolding, type StatementPreview } from '../../importers';
@@ -83,19 +84,20 @@ export default function ImportStatementPage() {
       {!preview && (
         <>
           <Panel className="p-4 text-sm space-y-3">
-            <p className="font-semibold">Supported files, read entirely on this phone</p>
-            <ul className="space-y-2 text-neutral-600 dark:text-neutral-400">
-              <li><b>CAMS / KFintech consolidated statement (PDF)</b>: every mutual fund with full transaction history, for exact XIRR and tax. Request it from camsonline.com or kfintech.com (“detailed” statement). Password is what you set while requesting.</li>
-              <li><b>CDSL / NSDL CAS (PDF)</b>: stocks, ETFs, bonds and demat MFs. The password is based on your PAN (sometimes with date of birth); the email that brought the statement says the exact format.</li>
-              <li><b>Broker holdings export (Excel/CSV)</b>: Zerodha, Groww, Upstox, ICICI Direct, HDFC Sec, Angel One, 5paisa, Kotak and similar.</li>
+            <p className="font-semibold">Files you can import</p>
+            <ul className="space-y-3 text-neutral-600 dark:text-neutral-400">
+              <li><b>Mutual funds: CAMS or KFintech statement (PDF).</b> Ask for the “detailed” one at camsonline.com or kfintech.com. It has every transaction, so returns and tax are exact. The password is the one you set there.</li>
+              <li><b>Stocks, ETFs and bonds: CDSL or NSDL statement (PDF).</b> The email it came in explains the password, usually your PAN.</li>
+              <li><b>Broker holdings file (Excel or CSV).</b> From Zerodha, Groww, Upstox, ICICI Direct, HDFC Sec, Angel One, 5paisa, Kotak and others.</li>
             </ul>
           </Panel>
           <Button size="lg" fullWidth iconLeft={<FileUp size={18} />} isLoading={busy && !needsPassword} onClick={choose}>{file ? 'Choose a different file' : 'Choose file'}</Button>
+          <ReadHere />
           {needsPassword && file && (
             <Panel className="p-4 space-y-3">
               <div className="flex gap-2 items-center text-sm font-semibold"><Lock size={16} /> {file.name} is password protected</div>
               <form onSubmit={e => { e.preventDefault(); parse(file.bytes, password); }} className="space-y-3">
-                <TextField label="PDF password" type="password" value={password} onChange={setPassword} autoFocus autoComplete="off" hint="Used only to open the file on this phone. It is not saved." />
+                <TextField label="PDF password" type="password" value={password} onChange={setPassword} autoFocus autoComplete="off" hint="Used only to open this file. It is not saved." />
                 <Button type="submit" fullWidth isLoading={busy} disabled={!password}>Open</Button>
               </form>
             </Panel>
@@ -110,7 +112,7 @@ export default function ImportStatementPage() {
             <div className="text-neutral-500">{preview.holdings.length} holdings found{preview.statementDate ? ` · as of ${day(preview.statementDate)}` : ''}</div>
           </Panel>
           {live(data.owners).length > 1 && (
-            <SelectField label="Whose statement is this?" value={ownerId} onChange={setOwnerId} options={live(data.owners).map(o => ({ value: o.id, label: o.name }))} hint="Family members’ holdings stay separate and add up in the Family view." />
+            <SelectField label="Whose statement is this?" value={ownerId} onChange={setOwnerId} options={live(data.owners).map(o => ({ value: o.id, label: o.name }))} hint="Each person’s investments stay separate. Family shows everyone’s together." />
           )}
           {preview.warnings.length > 0 && (
             <Panel className="p-4 text-xs text-warning-800 dark:text-warning-300 bg-warning-50 dark:bg-warning-950 border-warning-200 dark:border-warning-900 space-y-1">

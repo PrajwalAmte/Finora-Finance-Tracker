@@ -33,7 +33,7 @@ export interface ParsedHolding {
   openingUnits?: string;
 }
 
-export type StatementSource = 'CAS_MF' | 'CAS_DEMAT' | 'BROKER_SHEET';
+type StatementSource = 'CAS_MF' | 'CAS_DEMAT' | 'BROKER_SHEET';
 
 export interface StatementPreview {
   source: StatementSource;

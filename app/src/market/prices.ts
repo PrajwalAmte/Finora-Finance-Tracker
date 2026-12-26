@@ -1,23 +1,13 @@
-import { httpGetText, isNative } from '../platform/device';
+import { getText } from '../platform/net';
 import { readCache, writeCache } from '../platform/files';
 import { price } from '../domain/money';
 import { nowStamp, stampDate, today, toISODate } from '../domain/dates';
 import { live, touch } from '../domain/records';
 import type { Holding, VaultData } from '../domain/types';
-import { AMFI_URL, lookup, parseNavAll, type NavIndex, type NavLookup } from './amfi';
+import { lookup, parseNavAll, type NavIndex, type NavLookup } from './amfi';
+import { mixIn, yahooSymbol } from './shareGroups';
 
 const NAV_CACHE = 'amfi-nav.json';
-
-export function priceEndpoints(): { amfi: string; yahoo: (symbol: string) => string; headers: Record<string, string> } {
-  if (isNative()) {
-    return {
-      amfi: AMFI_URL,
-      yahoo: s => `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(s)}?interval=1d&range=5d`,
-      headers: { 'User-Agent': 'Mozilla/5.0' },
-    };
-  }
-  return { amfi: '/api/amfi', yahoo: s => `/api/yahoo/${encodeURIComponent(s)}`, headers: {} };
-}
 
 let memo: { index: NavIndex; lookup: NavLookup } | null = null;
 
@@ -33,7 +23,9 @@ export async function navIndex(force = false): Promise<NavLookup> {
     }
   }
   try {
-    const text = await httpGetText(priceEndpoints().amfi);
+    const text = await getText('/api/amfi', {
+      to: 'AMFI', why: 'Today’s prices for every mutual fund', sent: 'Nothing about you. The same file is downloaded for everyone.',
+    });
     const index = parseNavAll(text, nowStamp());
     if (index.schemes.length < 100) throw new Error('AMFI returned an unexpected file');
     memo = { index, lookup: lookup(index) };
@@ -46,32 +38,28 @@ export async function navIndex(force = false): Promise<NavLookup> {
   }
 }
 
-export function cachedNavDate(): string | null {
-  return memo?.index.fetchedAt ?? null;
-}
+/** The relay's limit for one request. */
+const PER_REQUEST = 200;
 
-/** NSE by default; symbols already suffixed (.NS, .BO) are used as-is. */
-export function yahooSymbol(symbol: string): string {
-  const s = symbol.trim().toUpperCase();
-  return /\.(NS|BO)$/.test(s) || s.includes('^') ? s : `${s}.NS`;
-}
-
-export async function fetchStockPrice(symbol: string): Promise<{ price: number; date: string } | null> {
-  const ep = priceEndpoints();
-  const text = await httpGetText(ep.yahoo(yahooSymbol(symbol)), ep.headers);
-  const json = JSON.parse(text) as {
-    chart?: { result?: { meta?: { regularMarketPrice?: number; regularMarketTime?: number }; indicators?: { quote?: { close?: (number | null)[] }[] } }[] };
+/** Prices by Yahoo symbol. Asks for each share's whole group, never for the share alone. */
+async function sharePrices(owned: string[]): Promise<Map<string, { price: number; date: string }>> {
+  const { symbols, exposed } = mixIn(owned);
+  const note = {
+    to: 'Yahoo Finance',
+    why: 'Prices of shares and ETFs',
+    sent: `${symbols.length} symbols. ${exposed.length < symbols.length ? 'Yours are mixed with others of similar size, and nothing says which are yours.' : ''}${exposed.length ? ` Not on Finora’s list, so not hidden: ${exposed.join(', ')}.` : ''} Never how much you hold.`.replace(/ +/g, ' '),
   };
-  const r = json.chart?.result?.[0];
-  const live = r?.meta?.regularMarketPrice;
-  const closes = r?.indicators?.quote?.[0]?.close?.filter((c): c is number => typeof c === 'number') ?? [];
-  const p = live ?? closes[closes.length - 1];
-  if (!p || !Number.isFinite(p)) return null;
-  const when = r?.meta?.regularMarketTime ? toISODate(new Date(r.meta.regularMarketTime * 1000)) : today();
-  return { price: p, date: when };
+  const found = new Map<string, { price: number; date: string }>();
+  for (let i = 0; i < symbols.length; i += PER_REQUEST) {
+    const text = await getText('/api/shares', note, { method: 'POST', body: JSON.stringify(symbols.slice(i, i + PER_REQUEST)) });
+    for (const [symbol, [p, time]] of Object.entries(JSON.parse(text) as Record<string, [price: number, time: number]>)) {
+      found.set(symbol, { price: p, date: toISODate(new Date(time * 1000)) });
+    }
+  }
+  return found;
 }
 
-export interface RefreshResult {
+interface RefreshResult {
   data: VaultData;
   updated: number;
   failed: string[];
@@ -101,17 +89,17 @@ export async function refreshPrices(data: VaultData): Promise<RefreshResult> {
   }
 
   const listed = holdings.filter(h => h.symbol && !updates.has(h.id) && !funds.includes(h));
-  // Small batches keep Yahoo from rate-limiting a phone on mobile data.
-  for (let i = 0; i < listed.length; i += 4) {
-    await Promise.all(listed.slice(i, i + 4).map(async h => {
-      try {
-        const q = await fetchStockPrice(h.symbol!);
+  if (listed.length) {
+    try {
+      const prices = await sharePrices(listed.map(h => yahooSymbol(h.symbol!)));
+      for (const h of listed) {
+        const q = prices.get(yahooSymbol(h.symbol!));
         if (q) updates.set(h.id, touch(h, { currentPrice: price(q.price), priceDate: q.date }));
         else failed.push(h.name);
-      } catch {
-        failed.push(h.name);
       }
-    }));
+    } catch {
+      failed.push(...listed.map(h => h.name));
+    }
   }
 
   return {

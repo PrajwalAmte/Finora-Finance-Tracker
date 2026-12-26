@@ -32,7 +32,7 @@
     letter-spacing: -0.01em;
   }
 
-  /* Native feel: no text selection on controls, no callouts on long-press. */
+  /* App feel: no text selection on controls, no callouts on long-press. */
   button,
   nav,
   header {

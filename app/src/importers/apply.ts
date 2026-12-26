@@ -7,7 +7,7 @@ import { learn, suggestCategory } from '../capture/categorize';
 import type { NavLookup } from '../market/amfi';
 import type { ParsedBankTxn, ParsedHolding, StatementPreview } from './types';
 
-export interface ApplyStatementResult {
+interface ApplyStatementResult {
   data: VaultData;
   holdingsAdded: number;
   holdingsUpdated: number;
@@ -176,7 +176,7 @@ export interface BankRow extends ParsedBankTxn {
   edited?: boolean;
 }
 
-/** Categorise bank rows and flag those already in the vault (same statement imported twice, or captured by SMS). */
+/** Categorise bank rows and flag those already in the vault (same statement imported twice, or typed by hand). */
 export function prepareBankRows(data: VaultData, rows: ParsedBankTxn[]): BankRow[] {
   const existing = live(data.entries);
   const refs = new Set(existing.map(e => e.sourceRef).filter(Boolean));

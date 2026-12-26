@@ -1,7 +1,7 @@
 import { addDays, parseDate, toISODate, today, type ISODate } from '../domain/dates';
 import type { EntryKind } from '../domain/types';
 
-export interface QuickAddResult {
+interface QuickAddResult {
   kind: EntryKind;
   amount: string | null;
   date: ISODate;

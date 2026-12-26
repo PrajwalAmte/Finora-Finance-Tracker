@@ -3,13 +3,13 @@
  *
  *   passphrase ──PBKDF2──▶ passphrase key ─┐
  *   recovery code ──HKDF──▶ recovery key ──┼─wraps─▶ data key (random AES-256) ──encrypts──▶ vault.bin
- *   Keychain/Keystore (biometric) ─────────┘ holds a copy
+ *   passkey ──PRF, HKDF──▶ passkey key ────┘
  *
  * Autosave only uses the data key, so saving is fast. PBKDF2 runs only on unlock and passphrase change.
  * Export files are independent: they are encrypted with a key derived from the export passphrase.
  */
 
-export const PBKDF2_ITERATIONS = 310_000;
+const PBKDF2_ITERATIONS = 310_000;
 const SALT_LEN = 16;
 const IV_LEN = 12;
 const VAULT_MAGIC = [0x46, 0x4e, 0x56, 0x32]; // "FNV2"
@@ -248,7 +248,7 @@ export async function encryptExport(json: string, passphrase: string, iterations
 }
 
 /**
- * Decrypt an export. Accepts the current .finora format and the old web app's .enc vault/backup
+ * Decrypt an export. Accepts the current .finora format and the first version's .enc vault/backup
  * format (salt‖iv‖ciphertext with PBKDF2-310k), which carried no header.
  */
 export async function decryptExport(bytes: Bytes, passphrase: string): Promise<{ json: string; format: 'v2' | 'v1' }> {

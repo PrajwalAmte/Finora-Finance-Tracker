@@ -1,5 +1,5 @@
 /**
- * Google OAuth token exchange for the PWA's "Save vault to Google Drive" option.
+ * Google OAuth token exchange for Cloud sync with Google Drive.
  *
  * Google only issues refresh tokens to clients that hold a client secret, and a secret cannot live
  * in a web page, so this one step runs on the server. It forwards a code or refresh token to Google
@@ -11,7 +11,7 @@
 
 type Fetcher = (input: string, init?: RequestInit) => Promise<Response>;
 
-export interface GoogleEnv {
+interface GoogleEnv {
   clientId?: string;
   clientSecret?: string;
 }

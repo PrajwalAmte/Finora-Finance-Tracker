@@ -7,7 +7,7 @@ import { safeToSpend } from './planner/calendar';
 import { harvestSuggestions, taxReport } from './tax/capitalGains';
 import type { VaultData } from './types';
 
-export type Severity = 'ALERT' | 'WARN' | 'TIP' | 'GOOD';
+type Severity = 'ALERT' | 'WARN' | 'TIP' | 'GOOD';
 
 export interface Insight {
   /** Stable per period, so dismissing hides it until the situation recurs next period. */
@@ -20,9 +20,8 @@ export interface Insight {
 
 const fmt = (d: Decimal) => `₹${Math.round(d.toNumber()).toLocaleString('en-IN')}`;
 
-/** Rule-based observations computed on the device. Nothing here leaves the phone. */
-export function insights(data: VaultData, positions: Position[], asOf: ISODate = today(), opts: { exportReminderDays?: number } = {}): Insight[] {
-  const exportEvery = opts.exportReminderDays ?? 30;
+/** Rule-based observations, worked out on the device. `synced`: the vault also has a copy in the person's own cloud. */
+export function insights(data: VaultData, positions: Position[], { asOf = today(), synced = false }: { asOf?: ISODate; synced?: boolean } = {}): Insight[] {
   const out: Insight[] = [];
   const month = monthKey(asOf);
 
@@ -91,7 +90,7 @@ export function insights(data: VaultData, positions: Position[], asOf: ISODate =
       out.push({
         key: `loan-costly-${loan.id}-${month}`, severity: 'TIP',
         title: `${loan.name} costs ${D(loan.annualRate).toString()}% a year`,
-        body: 'Prepaying a loan this expensive usually beats investing. Try the prepay-vs-invest simulator.',
+        body: 'Prepaying a loan this expensive usually beats investing. Tap to compare both.',
         route: `/loans/${loan.id}/simulate`,
       });
     }
@@ -140,13 +139,11 @@ export function insights(data: VaultData, positions: Position[], asOf: ISODate =
   }
   const lastExport = data.settings.lastExportAt && stampDate(data.settings.lastExportAt);
   const hasRecords = live(data.entries).length + live(data.holdings).length > 0;
-  if (hasRecords && (!lastExport || daysBetween(lastExport, asOf) > exportEvery)) {
+  if (!synced && hasRecords && (!lastExport || daysBetween(lastExport, asOf) > 7)) {
     out.push({
-      key: `export-${month}-${exportEvery < 30 ? Math.floor(dayOfMonth / 7) : 0}`, severity: 'WARN',
+      key: `export-${month}-${Math.floor(dayOfMonth / 7)}`, severity: 'WARN',
       title: lastExport ? `Last backup was ${daysBetween(lastExport, asOf)} days ago` : 'No backup yet',
-      body: exportEvery < 30
-        ? 'Your data lives only in this browser’s storage. Export an encrypted copy every week.'
-        : 'Your data lives only on this phone. Export an encrypted copy to Drive or Files.',
+      body: 'Your data is only in this browser. Save an encrypted copy every week.',
       route: '/settings/backup',
     });
   }

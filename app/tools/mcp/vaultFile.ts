@@ -7,7 +7,7 @@ import type { VaultData } from '../../src/domain/types';
 const DEVICE_ID = 'mcp-reader';
 
 /**
- * Open a Finora file for reading: either an encrypted backup (.finora, or the old web app's .enc) or
+ * Open a Finora file for reading: either an encrypted backup (.finora, or the first version's .enc) or
  * the single file kept in Google Drive / Dropbox (.finora-sync). Nothing is written back.
  * `secret` is the vault passphrase (or, for a cloud file, the recovery code).
  */

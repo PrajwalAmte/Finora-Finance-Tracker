@@ -1,35 +1,43 @@
 import { AuthError, ConflictError, type CloudStorage, type ProviderId, type RemoteFile, type Tokens } from './types';
 import { CLOUD_FILE_NAME } from './format';
+import { request, type NetNote } from '../platform/net';
 import { challengeFor, newVerifier, redirectUri, savePending, type OAuthPurpose } from './oauth';
 
 const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID ?? '';
 const DROPBOX_APP_KEY = import.meta.env.VITE_DROPBOX_APP_KEY ?? '';
 
-export interface ProviderInfo {
+interface ProviderInfo {
   id: ProviderId;
   label: string;
-  /** Set up for this build (client id / app key present). */
-  available: boolean;
 }
 
+/** The services this copy of Finora is set up for (see docs/HOSTING.md, Cloud sync). */
 export function providers(): ProviderInfo[] {
-  return [
-    { id: 'gdrive', label: 'Google Drive', available: !!GOOGLE_CLIENT_ID },
-    { id: 'dropbox', label: 'Dropbox', available: !!DROPBOX_APP_KEY },
-  ];
+  const all = [{ id: 'gdrive', key: GOOGLE_CLIENT_ID }, { id: 'dropbox', key: DROPBOX_APP_KEY }] as const;
+  return all.filter(p => p.key).map(p => ({ id: p.id, label: providerLabel(p.id) }));
 }
 
 export function providerLabel(id: ProviderId): string {
   return id === 'gdrive' ? 'Google Drive' : 'Dropbox';
 }
 
-const randomState = () => crypto.randomUUID();
+/** What each request carries, for the list on the "Where your data is" screen. */
+const SIGN_IN = {
+  google: { to: 'Google', why: 'Sign in to your Google Drive', sent: 'Your Google sign-in code or token. Nothing from your vault.' },
+  dropbox: { to: 'Dropbox', why: 'Sign in to your Dropbox', sent: 'Your Dropbox sign-in code or token. Nothing from your vault.' },
+} satisfies Record<string, NetNote>;
+
+const copy = (to: string) => ({
+  look: { to, why: 'Look for your encrypted copy', sent: 'Your sign-in token and the file’s name' },
+  get: { to, why: 'Fetch your encrypted copy', sent: 'Your sign-in token' },
+  put: { to, why: 'Save your encrypted copy', sent: 'Your vault, encrypted, the time it was saved, and your sign-in token' },
+} satisfies Record<string, NetNote>);
 
 /** Leave for the provider's sign-in page. The app reloads on return; see completeSignIn. */
 export async function beginSignIn(provider: ProviderId, purpose: OAuthPurpose): Promise<void> {
   const verifier = newVerifier();
   const challenge = await challengeFor(verifier);
-  const state = randomState();
+  const state = crypto.randomUUID();
   savePending({ provider, state, verifier, purpose });
   const url = provider === 'gdrive'
     ? `https://accounts.google.com/o/oauth2/v2/auth?${new URLSearchParams({
@@ -70,7 +78,7 @@ function decodeJwtEmail(idToken: string | undefined): string | undefined {
 /** Swap the one-time code for tokens and find out which account was linked. */
 export async function completeSignIn(provider: ProviderId, code: string, verifier: string): Promise<{ tokens: Tokens; account: string }> {
   if (provider === 'gdrive') {
-    const res = await fetch('/api/google/token', {
+    const res = await request('/api/google/token', SIGN_IN.google, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ code, codeVerifier: verifier, redirectUri: redirectUri() }),
@@ -82,7 +90,7 @@ export async function completeSignIn(provider: ProviderId, code: string, verifie
       account: decodeJwtEmail(data.id_token) ?? 'Google account',
     };
   }
-  const res = await fetch('https://api.dropboxapi.com/oauth2/token', {
+  const res = await request('https://api.dropboxapi.com/oauth2/token', SIGN_IN.dropbox, {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({ grant_type: 'authorization_code', code, code_verifier: verifier, client_id: DROPBOX_APP_KEY, redirect_uri: redirectUri() }),
@@ -92,7 +100,7 @@ export async function completeSignIn(provider: ProviderId, code: string, verifie
   const tokens: Tokens = { accessToken: data.access_token, expiresAt: Date.now() + ((data.expires_in ?? 14400) - 60) * 1000, refreshToken: data.refresh_token };
   let account = 'Dropbox account';
   try {
-    const me = await fetch('https://api.dropboxapi.com/2/users/get_current_account', { method: 'POST', headers: { Authorization: `Bearer ${tokens.accessToken}` } });
+    const me = await request('https://api.dropboxapi.com/2/users/get_current_account', { to: 'Dropbox', why: 'Show which account is linked', sent: 'Your Dropbox sign-in token' }, { method: 'POST', headers: { Authorization: `Bearer ${tokens.accessToken}` } });
     if (me.ok) account = ((await me.json()) as { email?: string }).email ?? account;
   } catch {
     // The label is cosmetic.
@@ -105,12 +113,12 @@ export async function freshTokens(provider: ProviderId, tokens: Tokens): Promise
   if (tokens.expiresAt > Date.now() + 30_000) return tokens;
   if (!tokens.refreshToken) throw new AuthError();
   if (provider === 'gdrive') {
-    const res = await fetch('/api/google/token', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ refreshToken: tokens.refreshToken }) });
+    const res = await request('/api/google/token', SIGN_IN.google, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ refreshToken: tokens.refreshToken }) });
     const data = (await res.json().catch(() => ({}))) as { access_token?: string; expires_in?: number };
     if (!res.ok || !data.access_token) throw new AuthError();
     return { ...tokens, accessToken: data.access_token, expiresAt: Date.now() + ((data.expires_in ?? 3600) - 60) * 1000 };
   }
-  const res = await fetch('https://api.dropboxapi.com/oauth2/token', {
+  const res = await request('https://api.dropboxapi.com/oauth2/token', SIGN_IN.dropbox, {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({ grant_type: 'refresh_token', refresh_token: tokens.refreshToken, client_id: DROPBOX_APP_KEY }),
@@ -131,7 +139,7 @@ function googleDrive(token: string): CloudStorage {
   };
   const find = async (): Promise<{ id: string; version: string } | null> => {
     const q = `name = '${CLOUD_FILE_NAME}' and trashed = false`;
-    const res = check(await fetch(`https://www.googleapis.com/drive/v3/files?${new URLSearchParams({ q, spaces: 'drive', fields: 'files(id,version,modifiedTime)', orderBy: 'modifiedTime desc', pageSize: '1' })}`, { headers: auth }));
+    const res = check(await request(`https://www.googleapis.com/drive/v3/files?${new URLSearchParams({ q, spaces: 'drive', fields: 'files(id,version,modifiedTime)', orderBy: 'modifiedTime desc', pageSize: '1' })}`, copy('Google Drive').look, { headers: auth }));
     const files = ((await res.json()) as { files?: { id: string; version: string }[] }).files ?? [];
     return files[0] ?? null;
   };
@@ -139,7 +147,7 @@ function googleDrive(token: string): CloudStorage {
     async download(): Promise<RemoteFile | null> {
       const meta = await find();
       if (!meta) return null;
-      const res = check(await fetch(`https://www.googleapis.com/drive/v3/files/${meta.id}?alt=media`, { headers: auth }));
+      const res = check(await request(`https://www.googleapis.com/drive/v3/files/${meta.id}?alt=media`, copy('Google Drive').get, { headers: auth }));
       return { bytes: new Uint8Array(await res.arrayBuffer()), rev: `${meta.id}:${meta.version}` };
     },
     async upload(bytes, rev) {
@@ -151,16 +159,16 @@ function googleDrive(token: string): CloudStorage {
           `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify({ name: CLOUD_FILE_NAME, mimeType: 'application/json', description: 'Encrypted Finora vault. Needs your Finora passphrase to open.' })}\r\n`,
           `--${boundary}\r\nContent-Type: application/json\r\n\r\n`, new Uint8Array(bytes), `\r\n--${boundary}--`,
         ]);
-        const res = check(await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,version', { method: 'POST', headers: { ...auth, 'Content-Type': `multipart/related; boundary=${boundary}` }, body }));
+        const res = check(await request('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,version', copy('Google Drive').put, { method: 'POST', headers: { ...auth, 'Content-Type': `multipart/related; boundary=${boundary}` }, body }));
         const f = (await res.json()) as { id: string; version: string };
         return `${f.id}:${f.version}`;
       }
       const [id, version] = rev.split(':');
       // Drive v3 has no conditional write, so compare versions right before writing.
-      const now = check(await fetch(`https://www.googleapis.com/drive/v3/files/${id}?fields=version,trashed`, { headers: auth }));
+      const now = check(await request(`https://www.googleapis.com/drive/v3/files/${id}?fields=version,trashed`, copy('Google Drive').look, { headers: auth }));
       const current = (await now.json()) as { version: string; trashed?: boolean };
       if (current.trashed || current.version !== version) throw new ConflictError();
-      const res = check(await fetch(`https://www.googleapis.com/upload/drive/v3/files/${id}?uploadType=media&fields=id,version`, { method: 'PATCH', headers: { ...auth, 'Content-Type': 'application/json' }, body: new Uint8Array(bytes) }));
+      const res = check(await request(`https://www.googleapis.com/upload/drive/v3/files/${id}?uploadType=media&fields=id,version`, copy('Google Drive').put, { method: 'PATCH', headers: { ...auth, 'Content-Type': 'application/json' }, body: new Uint8Array(bytes) }));
       const f = (await res.json()) as { id: string; version: string };
       return `${f.id}:${f.version}`;
     },
@@ -175,7 +183,7 @@ function dropbox(token: string): CloudStorage {
   const auth = { Authorization: `Bearer ${token}` };
   return {
     async download(): Promise<RemoteFile | null> {
-      const res = await fetch('https://content.dropboxapi.com/2/files/download', { method: 'POST', headers: { ...auth, 'Dropbox-API-Arg': JSON.stringify({ path: DROPBOX_PATH }) } });
+      const res = await request('https://content.dropboxapi.com/2/files/download', copy('Dropbox').get, { method: 'POST', headers: { ...auth, 'Dropbox-API-Arg': JSON.stringify({ path: DROPBOX_PATH }) } });
       if (res.status === 401) throw new AuthError();
       if (res.status === 409) return null; // path/not_found
       if (!res.ok) throw new Error(`Dropbox error ${res.status}`);
@@ -184,7 +192,7 @@ function dropbox(token: string): CloudStorage {
     },
     async upload(bytes, rev) {
       const mode = rev ? { '.tag': 'update', update: rev } : { '.tag': 'add' };
-      const res = await fetch('https://content.dropboxapi.com/2/files/upload', {
+      const res = await request('https://content.dropboxapi.com/2/files/upload', copy('Dropbox').put, {
         method: 'POST',
         headers: { ...auth, 'Content-Type': 'application/octet-stream', 'Dropbox-API-Arg': JSON.stringify({ path: DROPBOX_PATH, mode, autorename: false, mute: true, strict_conflict: true }) },
         body: new Uint8Array(bytes),

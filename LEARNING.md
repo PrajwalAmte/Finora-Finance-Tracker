@@ -1,6 +1,6 @@
 # LEARNING.md — Everything Learned Building Finora
 
-A complete reference of concepts, decisions, and hard-won lessons from building Finora: first as a full-stack web app (Spring Boot, React, PostgreSQL on Supabase, Railway), then as a local-first Android/iOS app and PWA with no server or database (Capacitor, on-device encryption, optional Google Drive/Dropbox sync).
+A complete reference of concepts, decisions, and hard-won lessons from building Finora: first as a full-stack web app (Spring Boot, React, PostgreSQL on Supabase, Railway), then as a local-first app with no server or database (on-device encryption, optional Google Drive/Dropbox sync). That began as Android and iOS apps plus a PWA from one codebase, and is now only the PWA.
 
 ---
 
@@ -1208,7 +1208,7 @@ Far-future cache headers (`Cache-Control: immutable`) only work correctly with c
 
 ## 40. The Pivot: From Web App to Local-First
 
-In October 2026 the web app described in sections 1–39 was retired. Finora was rebuilt as an Android/iOS app plus an installable web app (PWA), with **no account, no server and no database**: every user's data lives encrypted on their own device.
+In October 2026 the web app described in sections 1–39 was retired. Finora was rebuilt as an Android/iOS app plus an installable web app (PWA), with **no account, no server and no database**: every user's data lives encrypted on their own device. In December 2026 the native apps were dropped and the PWA became the only version (see section 41).
 
 ### What "local-first" means here
 The device is the source of truth. The app works fully offline; the network is optional and used only for public data (fund NAVs, stock prices) and, if the user chooses, their own cloud storage. There is no Finora backend that stores anything about anyone.
@@ -1229,17 +1229,21 @@ Most of the old code was plumbing (controllers, DTOs, repositories, JWT, Docker)
 
 ## 41. Capacitor — One Codebase, Native Apps
 
+> **Note:** retired in December 2026. Finora is now a web app only, because publishing and keeping up two store apps cost more than it was worth. The last commit with the native projects is `2e63049`.
+
+**What dropping them taught:** Capacitor's web fallback had been storing every PWA vault in its own IndexedDB format. Removing the library meant writing that exact format by hand, or everyone's data would have seemed to vanish. **Before removing a storage library, find out what it wrote and test against data it made.**
+
 ### How it works
 Capacitor wraps the Vite build (`webDir: 'dist'`) in a native WebView and exposes native features through plugins. `npx cap sync` copies the web build into `android/` and `ios/` and wires up plugins. The native projects are committed; the copied web assets are git-ignored.
 
 ### Plugins used
-Filesystem, Share, App (lifecycle, back button, deep links), Local Notifications, Haptics, Status Bar, Keyboard, biometric auth, secure storage (Keychain/Keystore), file picker, privacy screen, and ML Kit text recognition on Android.
+Filesystem, Share, App (lifecycle, back button, deep links), Local Notifications, Haptics, Status Bar, Keyboard, biometric auth, secure storage (Keychain/Keystore), file picker and privacy screen. Text recognition and SMS reading are plugins of our own inside the native projects.
 
 ### Per-platform plugin sets
 `capacitor.config.ts` can list plugins per platform:
 ```ts
-android: { includePlugins: [...shared, '@capacitor-community/image-to-text'] },
-ios: { includePlugins: shared },   // Vision plugin in Swift instead
+android: { includePlugins: [...shared, 'some-android-only-plugin'] },
+ios: { includePlugins: shared },
 ```
 Useful when a plugin only works on one platform or does not support the iOS package manager.
 
@@ -1316,7 +1320,7 @@ Keychain/Keystore (biometric) ──────────┘ holds a copy
 
 ## 45. Crash-Safe Storage
 
-Writing the vault in place risks a half-written file if the app is killed mid-write. Finora writes to `vault.bin.tmp`, moves the current file to `vault.bin.bak`, then renames the temp file into place. On read, a damaged `vault.bin` falls back to `vault.bin.bak`. Saves are debounced (600 ms) and flushed immediately when the app goes to the background, locks, or exports.
+Writing the vault in place risks a half-written file if the app is killed mid-write. In IndexedDB, Finora writes the new `vault.bin` and moves the old one to `vault.bin.bak` in one transaction, so either both happen or neither does. (The native apps used a temp file and a rename for the same effect.) On read, a damaged `vault.bin` falls back to `vault.bin.bak`. Saves are debounced (600 ms) and flushed immediately when the app goes to the background, locks, or exports.
 
 ---
 
@@ -1427,8 +1431,11 @@ Imported transactions get IDs hashed from their content, and "estimated" SIP ins
 
 ## 52. On-Device OCR and Text Capture
 
+> **Note:** retired with the native apps (see section 41).
+
 - **iOS:** Apple Vision (`VNRecognizeTextRequest`, accurate level, language correction off for amounts and IDs).
-- **Android:** ML Kit via a community plugin.
+- **Android:** ML Kit (`com.google.mlkit:text-recognition`, model built in) through our own plugin. The community plugin we used first pulled in Firebase Analytics and the advertising ID library, and gave line positions measured from the bottom of the image. **Read what a plugin depends on before adding it.**
+- **ML Kit reports usage to Google by default** (device model, installation id, timings), though never the image. Removing `TransportBackendDiscovery` from the merged manifest leaves the reports with nowhere to go.
 - Vision returned `₹450` as `·450`: the parser accepts one stray symbol before a bare amount, and refuses numbers ≥ ₹10 crore so a 12-digit UPI reference is never taken as the amount.
 - **SMS:** Android can read the inbox with permission (Google Play requires a declaration). iOS cannot, so a Shortcuts automation forwards matching messages to `finora://capture?text=…`.
 - **Deep links are untrusted input:** anything can open a URL scheme, so a forwarded message only pre-fills a form; the user taps Save.
@@ -1443,7 +1450,8 @@ Imported transactions get IDs hashed from their content, and "estimated" SIP ins
 - **`navigateFallbackDenylist`:** the service worker answers navigations with the app shell. Real pages (`/privacy.html`) and API routes must be excluded or the app appears where the policy should be.
 - **Secure context:** WebCrypto and service workers need HTTPS (localhost excepted), so a phone cannot test the PWA over `http://192.168.x.x`.
 - **iOS storage:** Safari may delete a site's storage after 7 days without a visit, but Home Screen web apps are exempt and have **separate storage from Safari**. Finora only creates a vault once installed, calls `navigator.storage.persist()`, and nudges for weekly backups.
-- **What a PWA cannot do:** biometrics (passkey PRF is not reliable yet), scheduled local notifications, SMS, screenshot blocking.
+- **Biometrics work through a passkey:** the WebAuthn PRF extension returns the same secret after each Face ID or fingerprint check, and that secret unwraps the data key.
+- **What a PWA cannot do:** scheduled local notifications, reading SMS, screenshot blocking.
 
 ---
 
@@ -1451,11 +1459,13 @@ Imported transactions get IDs hashed from their content, and "estimated" SIP ins
 
 Neither AMFI nor Yahoo sends `Access-Control-Allow-Origin`, so browsers refuse to read their responses. Native apps are not browsers: `CapacitorHttp` makes the request through the OS and CORS never applies.
 
-For the PWA, two Vercel Functions on the app's own domain (`/api/amfi`, `/api/yahoo/:symbol`) relay exactly those two endpoints:
+For the PWA, two Vercel Functions on the app's own domain (`/api/amfi`, `/api/shares`) relay exactly those two endpoints:
 - same origin → no CORS configuration at all;
 - `Sec-Fetch-Site` lets the function refuse requests made by pages on other websites;
 - strict input validation (a symbol regex) prevents it becoming an open proxy;
-- `Cache-Control: s-maxage=…` lets the CDN answer repeats, so upstream is hit rarely.
+- `Cache-Control: s-maxage=…` lets the CDN answer repeats of the AMFI file, so upstream is hit rarely.
+
+The first share route was `/api/yahoo/:symbol`, which put each symbol in an address that hosts log. Now symbols go in a `POST` body, and always as whole fixed groups (`market/shareGroups.ts`). Random decoys would have been worse: across many refreshes, the real share is the one that keeps coming back. Fixed groups send the same names every time, for everyone who owns any share in them.
 
 The first version used a Cloudflare Worker on another domain, which needed an allowed-origins list. Moving to same-origin functions removed that whole category of configuration.
 
@@ -1512,15 +1522,17 @@ On the device, encrypted with the vault's data key in a device-only file. Never 
 
 ## 58. Testing the Mobile App and PWA
 
-- **Pure domain modules** (`domain/`, `vault/`, `importers/`, `capture/`, `cloud/sync`) have no React or Capacitor imports, so Vitest runs them in Node with no mocks.
+- **Pure domain modules** (`domain/`, `vault/`, `importers/`, `capture/`, `cloud/sync`) have no React imports, so Vitest runs them in Node with no mocks.
 - **Known vectors:** standard EMI values, RFC 7636 PKCE, Excel's XIRR, old web-app vault files produced with the original algorithm.
 - **Real files beat assumptions:** generated PDFs (including password-protected ones via jsPDF), SheetJS-generated workbooks, and the *live* AMFI file found bugs synthetic text could not.
 - **Browser checks** in a phone-sized viewport caught UI bugs tests cannot (stale screenshots mid-animation are not bugs; read the DOM before concluding).
-- **Some things only a device can verify:** Face ID, Vision through the app, Shortcuts, OAuth redirects back into an installed PWA. Write them down as a checklist (docs/TESTING.md).
+- **Some things only a device can verify:** Face ID, OAuth redirects back into an installed PWA. Write them down as a checklist (docs/TESTING.md).
 
 ---
 
 ## 59. Release and Cost Planning
+
+> **Note:** Finora stayed a free PWA. These are the store costs that decided it.
 
 - **Apple Developer Program:** ≈ ₹8,700/year; needed for TestFlight and the App Store. **Test on your own iPhone free** with Xcode's personal team (builds expire after 7 days).
 - **Google Play:** $25 once; new personal accounts need a **closed test with 12 testers for 14 consecutive days** before production.
@@ -1560,8 +1572,8 @@ A 404 from Vercel with `x-vercel-error: NOT_FOUND` and a few file probes reveale
 The picker plugin's web version loads lazily before opening the dialog (Safari can stop treating that as a tap) and decides "cancelled" from window focus when the `cancel` event is missing, so a PDF still downloading from iCloud was dropped silently. A plain input created synchronously in the tap handler, resolved only on `change` or `cancel`, is more reliable.
 
 ### Keep the user in control of irreversible steps
-Erase needs typing ERASE; replacing a different cloud vault needs confirmation; forwarded SMS needs a tap to save.
+Erase needs typing ERASE; replacing a different cloud vault needs confirmation.
 
 ---
 
-*This document covers everything from SQL data types and JWTs to on-device encryption, sync and OAuth — and the decisions that connect them. It is written while the code is still fresh to capture not just what was built, but why. Related plans live in docs/TESTING.md, docs/PWA.md and docs/RELEASE.md.*
+*This document covers everything from SQL data types and JWTs to on-device encryption, sync and OAuth — and the decisions that connect them. It is written while the code is still fresh to capture not just what was built, but why. See also docs/TESTING.md and docs/HOSTING.md.*

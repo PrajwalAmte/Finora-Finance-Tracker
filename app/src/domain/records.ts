@@ -24,10 +24,6 @@ export function live<T extends Base>(records: T[]): T[] {
   return records.filter(r => !r.deletedAt);
 }
 
-export function byId<T extends Base>(records: T[]): Map<string, T> {
-  return new Map(live(records).map(r => [r.id, r]));
-}
-
 /** Insert or replace by id, keeping order stable. */
 export function upsert<T extends Base>(records: T[], record: T): T[] {
   const idx = records.findIndex(r => r.id === record.id);

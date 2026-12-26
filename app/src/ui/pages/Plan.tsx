@@ -1,124 +1,30 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { Plus, Target, Trash2 } from 'lucide-react';
-import { Button } from '../components/Button';
-import { HeroCard, AmountField, DateField, List, Money, Panel, PrivacyToggle, Row, Screen, Section, Segmented, SelectField, Sheet, Stat, TextField, Toggle } from '../components/kit';
+import React, { useMemo, useState } from 'react';
+import { Plus, Target } from 'lucide-react';
+import { GoalSheet } from '../components/GoalSheet';
+import { AmountField, HeroCard, List, Money, Panel, PrivacyToggle, Row, Screen, Section, Segmented, Stat } from '../components/kit';
+import { RecurringSheet } from '../components/RecurringSheet';
 import { useData, usePositions, useStore } from '../vault';
-import { D, dec } from '../../domain/money';
-import { addMonths, today } from '../../domain/dates';
-import { create, live, touch } from '../../domain/records';
+import { D } from '../../domain/money';
+import { live } from '../../domain/records';
 import { safeToSpend, upcoming } from '../../domain/planner/calendar';
 import { goalProgress } from '../../domain/planner/goals';
 import type { EntryKind, Goal, Recurring } from '../../domain/types';
-import { removeWithUndo, setSettings } from '../actions';
+import { setSettings } from '../actions';
 import { cx, day } from '../format';
 import { calendarVisual, categoryVisual, rowIcon } from '../visuals';
-import { toast } from '../toast';
-
-const RecurringSheet: React.FC<{ open: boolean; onClose: () => void; item?: Recurring }> = ({ open, onClose, item }) => {
-  const data = useData();
-  const store = useStore();
-  const [kind, setKind] = useState<EntryKind>('EXPENSE');
-  const [name, setName] = useState('');
-  const [amount, setAmount] = useState('');
-  const [dayOfMonth, setDay] = useState('1');
-  const [category, setCategory] = useState('');
-  const [active, setActive] = useState(true);
-  useEffect(() => {
-    if (!open) return;
-    setKind(item?.kind ?? 'EXPENSE'); setName(item?.name ?? ''); setAmount(item?.amount ?? ''); setDay(String(item?.dayOfMonth ?? 1));
-    setCategory(item?.category ?? ''); setActive(item?.active ?? true);
-  }, [open, item]);
-  const cats = kind === 'INCOME' ? data.settings.incomeCategories : data.settings.categories;
-  const valid = name.trim() && D(amount).gt(0) && Number(dayOfMonth) >= 1 && Number(dayOfMonth) <= 31;
-  const submit = () => {
-    const fields = { kind, name: name.trim(), amount: dec(amount), dayOfMonth: Number(dayOfMonth), category: category || cats[0], active };
-    store.update(d => ({ ...d, recurring: item ? d.recurring.map(r => (r.id === item.id ? touch(r, fields) : r)) : [...d.recurring, create<Recurring>(fields)] }));
-    onClose();
-  };
-  return (
-    <Sheet open={open} onClose={onClose} title={item ? 'Edit regular payment' : 'Regular income or bill'} footer={<div className="flex gap-2">
-      {item && <Button variant="ghost" className="text-error-600" iconLeft={<Trash2 size={18} />} onClick={() => { removeWithUndo(store, 'recurring', item.id, 'Removed'); onClose(); }}>Delete</Button>}
-      <Button size="lg" className="flex-1" disabled={!valid} onClick={submit}>Save</Button>
-    </div>}>
-      <Segmented value={kind} onChange={setKind} options={[{ value: 'EXPENSE', label: 'Bill' }, { value: 'INCOME', label: 'Income' }]} />
-      <TextField label="Name" value={name} onChange={setName} placeholder={kind === 'INCOME' ? 'Salary' : 'Rent, electricity, Netflix…'} />
-      <div className="grid grid-cols-2 gap-3">
-        <AmountField label="Amount" value={amount} onChange={setAmount} />
-        <TextField label="Day of month" inputMode="numeric" value={dayOfMonth} onChange={v => setDay(v.replace(/\D/g, '').slice(0, 2))} />
-      </div>
-      <SelectField label="Category" value={category || cats[0]} onChange={setCategory} options={cats.map(c => ({ value: c, label: c }))} />
-      <div className="-mx-4"><Toggle checked={active} onChange={setActive} label="Active" /></div>
-    </Sheet>
-  );
-};
-
-const GoalSheet: React.FC<{ open: boolean; onClose: () => void; goal?: Goal }> = ({ open, onClose, goal }) => {
-  const data = useData();
-  const store = useStore();
-  const [name, setName] = useState('');
-  const [target, setTarget] = useState('');
-  const [date, setDate] = useState(addMonths(today(), 60));
-  const [inflation, setInflation] = useState('6');
-  const [ret, setRet] = useState('11');
-  const [holdingIds, setHoldings] = useState<string[]>([]);
-  const [sipIds, setSips] = useState<string[]>([]);
-  useEffect(() => {
-    if (!open) return;
-    setName(goal?.name ?? ''); setTarget(goal?.targetAmount ?? ''); setDate(goal?.targetDate ?? addMonths(today(), 60));
-    setInflation(goal?.inflationPct ?? '6'); setRet(goal?.expectedReturnPct ?? '11'); setHoldings(goal?.holdingIds ?? []); setSips(goal?.sipIds ?? []);
-  }, [open, goal]);
-  const toggle = (list: string[], setList: (v: string[]) => void, id: string) => setList(list.includes(id) ? list.filter(x => x !== id) : [...list, id]);
-  const valid = name.trim() && D(target).gt(0) && date > today();
-  const submit = () => {
-    const fields = { name: name.trim(), targetAmount: dec(target), targetDate: date, inflationPct: inflation || '0', expectedReturnPct: ret || '0', holdingIds, sipIds };
-    store.update(d => ({ ...d, goals: goal ? d.goals.map(g => (g.id === goal.id ? touch(g, fields) : g)) : [...d.goals, create<Goal>(fields)] }));
-    toast.success('Goal saved');
-    onClose();
-  };
-  return (
-    <Sheet open={open} onClose={onClose} title={goal ? 'Edit goal' : 'New goal'} footer={<div className="flex gap-2">
-      {goal && <Button variant="ghost" className="text-error-600" iconLeft={<Trash2 size={18} />} onClick={() => { removeWithUndo(store, 'goals', goal.id, 'Goal deleted'); onClose(); }}>Delete</Button>}
-      <Button size="lg" className="flex-1" disabled={!valid} onClick={submit}>Save</Button>
-    </div>}>
-      <TextField label="Goal" value={name} onChange={setName} placeholder="House down payment, retirement, child’s education…" />
-      <div className="grid grid-cols-2 gap-3">
-        <AmountField label="Cost in today’s money" value={target} onChange={setTarget} />
-        <DateField label="By" value={date} onChange={setDate} />
-      </div>
-      <div className="grid grid-cols-2 gap-3">
-        <AmountField label="Inflation (% a year)" value={inflation} onChange={setInflation} prefix="" />
-        <AmountField label="Expected return (%)" value={ret} onChange={setRet} prefix="" />
-      </div>
-      <div>
-        <div className="text-sm font-medium mb-2">Investments set aside for this</div>
-        <div className="flex flex-wrap gap-2">
-          {live(data.holdings).map(h => (
-            <button key={h.id} onClick={() => toggle(holdingIds, setHoldings, h.id)} className={cx('px-3 h-8 rounded-full text-xs border', holdingIds.includes(h.id) ? 'bg-primary-600 text-white border-primary-600' : 'border-neutral-300 dark:border-neutral-700')}>{h.name}</button>
-          ))}
-          {live(data.holdings).length === 0 && <span className="text-xs text-neutral-500">Add investments first.</span>}
-        </div>
-      </div>
-      {live(data.sips).length > 0 && (
-        <div>
-          <div className="text-sm font-medium mb-2">SIPs that feed it</div>
-          <div className="flex flex-wrap gap-2">
-            {live(data.sips).map(s => (
-              <button key={s.id} onClick={() => toggle(sipIds, setSips, s.id)} className={cx('px-3 h-8 rounded-full text-xs border', sipIds.includes(s.id) ? 'bg-primary-600 text-white border-primary-600' : 'border-neutral-300 dark:border-neutral-700')}>{s.name}</button>
-            ))}
-          </div>
-        </div>
-      )}
-    </Sheet>
-  );
-};
+import { useOpenParam } from '../openParam';
 
 export default function PlanPage() {
   const data = useData();
   const store = useStore();
   const positions = usePositions();
   const [range, setRange] = useState<'30' | '90'>('30');
-  const [recurring, setRecurring] = useState<{ item?: Recurring } | null>(null);
+  const [recurring, setRecurring] = useState<{ item?: Recurring; startWith?: EntryKind } | null>(null);
   const [goal, setGoal] = useState<{ goal?: Goal } | null>(null);
+  useOpenParam(what => {
+    if (what === 'income') setRecurring({ startWith: 'INCOME' });
+    if (what === 'goal') setGoal({});
+  });
   const sts = useMemo(() => safeToSpend(data), [data]);
   const items = useMemo(() => upcoming(data, Number(range)), [data, range]);
   const goals = useMemo(() => live(data.goals).map(g => goalProgress(g, positions, data.sips)), [data.goals, data.sips, positions]);
@@ -143,7 +49,7 @@ export default function PlanPage() {
       </HeroCard>
 
       <Panel className="p-4">
-        <AmountField label="Monthly savings target" value={data.settings.monthlySavingsTarget === '0' ? '' : data.settings.monthlySavingsTarget} onChange={v => setSettings(store, { monthlySavingsTarget: v || '0' })} hint="Kept aside before anything counts as safe to spend." />
+        <AmountField label="Monthly savings target" value={data.settings.monthlySavingsTarget === '0' ? '' : data.settings.monthlySavingsTarget} onChange={v => setSettings(store, { monthlySavingsTarget: v || '0' })} hint="Taken out before safe to spend is worked out." />
       </Panel>
 
       <Section title="Money calendar" action={<div className="w-36"><Segmented value={range} onChange={setRange} options={[{ value: '30', label: '30 days' }, { value: '90', label: '90 days' }]} /></div>}>
@@ -152,7 +58,7 @@ export default function PlanPage() {
           <Stat label="Coming in" value={<Money value={inflow} short className="text-success-600" />} />
         </Panel>
         {items.length === 0 ? (
-          <Panel className="p-4 text-sm text-neutral-500">Nothing scheduled. Add loans, SIPs, or regular bills and income below.</Panel>
+          <Panel className="p-4 text-sm text-neutral-500">Nothing due. Add your regular bills and income below.</Panel>
         ) : (
           <List>
             {items.map(i => (
@@ -165,7 +71,7 @@ export default function PlanPage() {
 
       <Section title="Regular income and bills" action={<button className="text-sm text-primary-600" onClick={() => setRecurring({})}>Add</button>}>
         {live(data.recurring).length === 0 ? (
-          <Panel className="p-4 text-sm text-neutral-500">Add your salary and fixed bills (rent, school fees, subscriptions) so the calendar and safe-to-spend are complete.</Panel>
+          <Panel className="p-4 text-sm text-neutral-500">Add your salary and fixed bills to complete the calendar and safe to spend.</Panel>
         ) : (
           <List>
             {live(data.recurring).map(r => (
@@ -177,7 +83,7 @@ export default function PlanPage() {
 
       <Section title="Goals" action={<button className="text-sm text-primary-600 inline-flex items-center gap-1" onClick={() => setGoal({})}><Plus size={14} /> New</button>}>
         {goals.length === 0 ? (
-          <Panel className="p-4 text-sm text-neutral-500 flex gap-2"><Target size={18} className="shrink-0" /> Link real investments and SIPs to a goal to see if you are on track, after inflation.</Panel>
+          <Panel className="p-4 text-sm text-neutral-500 flex gap-2"><Target size={18} className="shrink-0" /> Link investments and SIPs to a goal to see if you are on track, after inflation.</Panel>
         ) : (
           <div className="space-y-2">
             {goals.map(g => (
@@ -199,7 +105,7 @@ export default function PlanPage() {
         )}
       </Section>
 
-      <RecurringSheet open={!!recurring} onClose={() => setRecurring(null)} item={recurring?.item} />
+      <RecurringSheet open={!!recurring} onClose={() => setRecurring(null)} item={recurring?.item} startWith={recurring?.startWith} />
       <GoalSheet open={!!goal} onClose={() => setGoal(null)} goal={goal?.goal} />
     </Screen>
   );

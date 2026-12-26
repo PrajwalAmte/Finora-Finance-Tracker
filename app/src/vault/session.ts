@@ -2,11 +2,10 @@ import { newId } from '../domain/records';
 import { nowStamp } from '../domain/dates';
 import type { VaultData } from '../domain/types';
 import * as files from '../platform/files';
-import * as secure from '../platform/secure';
 import { evaluatePasskey, registerPasskey } from '../platform/passkey';
 import {
-  changePassphrase, createKeyring, decryptExport, decryptVault, encryptExport, encryptVault, fromB64,
-  importDataKey, newRecoveryCode, toB64, unlockWithPassphrase, unlockWithRecovery, unwrapWithSecret, wrapWithSecret,
+  changePassphrase, createKeyring, decryptExport, decryptVault, encryptExport, encryptVault,
+  importDataKey, newRecoveryCode, unlockWithPassphrase, unlockWithRecovery, unwrapWithSecret, wrapWithSecret,
   type DeviceWrap, type Keyring,
 } from './crypto';
 import { emptyVault, normalize } from './schema';
@@ -16,7 +15,7 @@ const KEYRING = 'keyring.json';
 const VAULT = 'vault.bin';
 /** Device-only secrets (cloud sign-in tokens), encrypted with the data key. Never synced or exported. */
 const DEVICE_SECRETS = 'device.bin';
-/** Web app only: the data key wrapped by a passkey's PRF output. Device-only, never synced or exported. */
+/** The data key wrapped by a passkey's PRF output. Device-only, never synced or exported. */
 const PASSKEY = 'passkey.json';
 const PASSKEY_INFO = 'finora-passkey-v1';
 
@@ -29,10 +28,10 @@ interface PasskeyFile extends DeviceWrap {
 type Bytes = Uint8Array<ArrayBuffer>;
 
 /**
- * Owns the on-disk vault and the unlocked data key. Everything outside this module sees only
+ * Owns the stored vault and the unlocked data key. Everything outside this module sees only
  * plaintext VaultData while unlocked and nothing while locked.
  */
-export class VaultSession {
+class VaultSession {
   private keyring: Keyring | null = null;
   private rawKey: Bytes | null = null;
   private key: CryptoKey | null = null;
@@ -85,8 +84,8 @@ export class VaultSession {
   async create(passphrase: string, ownerName: string, initial?: VaultData): Promise<{ data: VaultData; recoveryCode: string }> {
     const { keyring, dataKey, recoveryCode } = await createKeyring(passphrase);
     // A passkey left from an earlier vault cannot open this one.
-    await files.removeFile(PASSKEY);
-    await files.writeAtomic(KEYRING, JSON.stringify(keyring));
+    await files.remove(PASSKEY);
+    await files.write(KEYRING, JSON.stringify(keyring));
     this.keyring = keyring;
     this.rawKey = dataKey;
     this.key = await importDataKey(dataKey);
@@ -103,26 +102,7 @@ export class VaultSession {
     return this.useKey(await unlockWithRecovery(await this.loadKeyring(), code));
   }
 
-  /** Returns null when biometrics are off, cancelled or unavailable. */
-  async unlockWithBiometric(): Promise<VaultData | null> {
-    const stored = await secure.loadDataKey();
-    if (!stored) return null;
-    if (!(await secure.promptBiometric('Unlock your vault'))) return null;
-    return this.useKey(fromB64(stored));
-  }
-
-  async enableBiometric(): Promise<boolean> {
-    if (!this.rawKey) throw new Error('Vault is locked');
-    if (!(await secure.promptBiometric('Turn on biometric unlock'))) return false;
-    await secure.storeDataKey(toB64(this.rawKey));
-    return true;
-  }
-
-  async disableBiometric(): Promise<void> {
-    await secure.clearDataKey();
-  }
-
-  // ── Passkey unlock (web app's Face ID / fingerprint) ─────────────────────
+  // ── Face ID / fingerprint (a passkey) ───────────────────────────────────
 
   async hasPasskey(): Promise<boolean> {
     return files.exists(PASSKEY);
@@ -133,7 +113,7 @@ export class VaultSession {
     if (!this.rawKey) throw new Error('Vault is locked');
     const { credentialId, salt, secret } = await registerPasskey();
     const file: PasskeyFile = { version: 1, credentialId, prfSalt: salt, ...(await wrapWithSecret(this.rawKey, secret, PASSKEY_INFO)) };
-    await files.writeAtomic(PASSKEY, JSON.stringify(file));
+    await files.write(PASSKEY, JSON.stringify(file));
   }
 
   /** Throws PasskeyCancelled when the person dismisses the prompt. */
@@ -147,21 +127,21 @@ export class VaultSession {
 
   /** Forget this device's passkey copy. The passkey itself stays in the password manager until deleted there. */
   async disablePasskey(): Promise<void> {
-    await files.removeFile(PASSKEY);
+    await files.remove(PASSKEY);
   }
 
   async changePassphrase(current: string, next: string): Promise<void> {
     const keyring = await this.loadKeyring();
     const raw = await unlockWithPassphrase(keyring, current);
     this.keyring = await changePassphrase(keyring, raw, next);
-    await files.writeAtomic(KEYRING, JSON.stringify(this.keyring));
+    await files.write(KEYRING, JSON.stringify(this.keyring));
   }
 
   async regenerateRecoveryCode(): Promise<string> {
     if (!this.rawKey) throw new Error('Vault is locked');
     const res = await newRecoveryCode(await this.loadKeyring(), this.rawKey);
     this.keyring = res.keyring;
-    await files.writeAtomic(KEYRING, JSON.stringify(this.keyring));
+    await files.write(KEYRING, JSON.stringify(this.keyring));
     return res.recoveryCode;
   }
 
@@ -189,7 +169,14 @@ export class VaultSession {
 
   private async writeNow(data: VaultData): Promise<void> {
     if (!this.key) throw new Error('Vault is locked');
-    await files.writeAtomic(VAULT, await encryptVault(this.key, JSON.stringify(data)), true);
+    await files.write(VAULT, await encryptVault(this.key, JSON.stringify(data)), true);
+  }
+
+  /** The first bytes of the vault exactly as stored, to show people what anyone else would see. */
+  async peekStored(count = 72): Promise<{ bytes: Uint8Array; size: number } | null> {
+    await this.flush();
+    const stored = await files.readBytes(VAULT);
+    return stored && { bytes: stored.slice(0, count), size: stored.length };
   }
 
   async lock(): Promise<void> {
@@ -203,7 +190,7 @@ export class VaultSession {
     return encryptExport(JSON.stringify({ ...data, meta: { ...data.meta }, exportedAt: nowStamp() }), passphrase);
   }
 
-  /** Decrypt and upgrade an import. Accepts .finora and the old web app's .enc files. */
+  /** Decrypt and upgrade an import. Accepts .finora and the first version's .enc files. */
   async readImport(bytes: Bytes, passphrase: string, deviceId: string): Promise<{ data: VaultData; format: 'v2' | 'v1' }> {
     const { json, format } = await decryptExport(bytes, passphrase);
     const parsed = JSON.parse(json) as unknown;
@@ -237,8 +224,8 @@ export class VaultSession {
     const key = await importDataKey(raw);
     const data = toCurrent(JSON.parse(await decryptVault(key, vault)), deviceId);
     data.meta = { ...data.meta, deviceId };
-    await files.removeFile(PASSKEY);
-    await files.writeAtomic(KEYRING, JSON.stringify(keyring));
+    await files.remove(PASSKEY);
+    await files.write(KEYRING, JSON.stringify(keyring));
     this.keyring = keyring;
     this.rawKey = raw;
     this.key = key;
@@ -260,21 +247,20 @@ export class VaultSession {
   async writeDeviceSecrets(value: unknown): Promise<void> {
     if (!this.key) throw new Error('Vault is locked');
     if (value === null) {
-      await files.removeFile(DEVICE_SECRETS);
+      await files.remove(DEVICE_SECRETS);
       return;
     }
-    await files.writeAtomic(DEVICE_SECRETS, await encryptVault(this.key, JSON.stringify(value)));
+    await files.write(DEVICE_SECRETS, await encryptVault(this.key, JSON.stringify(value)));
   }
 
-  /** Erase the vault from this device. */
+  /** Erase everything Finora stored on this device. */
   async erase(): Promise<void> {
     if (this.saveTimer) clearTimeout(this.saveTimer);
     this.pending = null;
     this.key = null;
     this.rawKey = null;
     this.keyring = null;
-    await secure.clearDataKey();
-    for (const name of [KEYRING, VAULT, `${VAULT}.bak`, `${VAULT}.tmp`, DEVICE_SECRETS, PASSKEY]) await files.removeFile(name);
+    await files.removeAll();
   }
 }
 

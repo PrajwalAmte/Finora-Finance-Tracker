@@ -1,7 +1,9 @@
 import React, { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Landmark, LineChart, Repeat, Target, Wallet } from 'lucide-react';
-import { List, Money, Row, Screen } from '../components/kit';
+import { Landmark, LayoutGrid, LineChart, Repeat, Target, Wallet } from 'lucide-react';
+import { List, Money, Row, Screen, Section } from '../components/kit';
+import { FeatureRow } from '../components/FeatureList';
+import { featureRoute, searchFeatures } from '../features';
 import { EntrySheet } from '../components/EntrySheet';
 import { useData } from '../vault';
 import { live } from '../../domain/records';
@@ -23,20 +25,30 @@ export default function SearchPage() {
     for (const l of live(data.loans)) if (hit(l.name, l.lender, l.accountRef)) out.push({ key: l.id, icon: <Landmark size={18} />, title: l.name, subtitle: 'Loan', amount: l.balance, go: () => navigate(`/loans/${l.id}`) });
     for (const sp of live(data.sips)) if (hit(sp.name)) out.push({ key: sp.id, icon: <Repeat size={18} />, title: sp.name, subtitle: 'SIP', amount: sp.amount, go: () => navigate('/invest') });
     for (const g of live(data.goals)) if (hit(g.name)) out.push({ key: g.id, icon: <Target size={18} />, title: g.name, subtitle: 'Goal', go: () => navigate('/plan') });
-    const entries = live(data.entries).filter(e => hit(e.description, e.category, e.merchant) || e.amount === s).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 50);
+    const entries = live(data.entries).filter(e => hit(e.description, e.category) || e.amount === s).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 50);
     for (const e of entries) out.push({ key: e.id, icon: <Wallet size={18} />, title: e.description, subtitle: `${day(e.date)} · ${e.category}`, amount: e.amount, go: () => setEntry(e) });
     return out;
   }, [q, data, navigate]);
 
+  const found = useMemo(() => (q.trim().length < 2 ? [] : searchFeatures(q).slice(0, 5)), [q]);
+
   return (
     <Screen title="Search" back>
-      <input autoFocus value={q} onChange={e => setQ(e.target.value)} placeholder="Funds, loans, expenses, ISIN, folio…" className="w-full h-12 px-4 rounded-xl bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 text-[16px]" />
+      <input autoFocus value={q} onChange={e => setQ(e.target.value)} placeholder="Funds, loans, expenses, or a feature" className="w-full h-12 px-4 rounded-xl bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 text-[16px]" />
       {results.length > 0 && (
         <List>
           {results.map(r => <Row key={r.key} icon={r.icon} title={r.title} subtitle={r.subtitle} trailing={r.amount ? <Money value={r.amount} /> : undefined} onClick={r.go} />)}
         </List>
       )}
-      {q.trim().length >= 2 && results.length === 0 && <p className="text-sm text-neutral-500 text-center py-8">Nothing found</p>}
+      {found.length > 0 && (
+        <Section title="Things you can do">
+          <List>{found.map(f => <FeatureRow key={f.id} feature={f} onOpen={() => navigate(featureRoute(f, data))} />)}</List>
+        </Section>
+      )}
+      {q.trim().length < 2 && (
+        <List><Row icon={<LayoutGrid size={18} />} title="Everything Finora can do" onClick={() => navigate('/features')} chevron /></List>
+      )}
+      {q.trim().length >= 2 && results.length === 0 && found.length === 0 && <p className="text-sm text-neutral-500 text-center py-8">Nothing found</p>}
       <EntrySheet open={!!entry} onClose={() => setEntry(null)} entry={entry ?? undefined} />
     </Screen>
   );

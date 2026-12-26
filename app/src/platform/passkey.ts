@@ -1,10 +1,9 @@
-import { isNative } from './device';
 import { fromB64, randomBytes, toB64 } from '../vault/crypto';
 
 type Bytes = Uint8Array<ArrayBuffer>;
 
 /**
- * Face ID / fingerprint unlock for the web app, built on a passkey with the WebAuthn PRF extension.
+ * Face ID / fingerprint unlock, built on a passkey with the WebAuthn PRF extension.
  *
  * The passkey never leaves iCloud Keychain / Google Password Manager. Asked with a fixed salt, it
  * returns the same 32 secret bytes after every successful Face ID or fingerprint check, and Finora
@@ -25,7 +24,7 @@ export class PasskeyCancelled extends Error {
   }
 }
 
-export class PasskeyUnsupported extends Error {
+class PasskeyUnsupported extends Error {
   constructor() {
     super('This device or browser cannot use a passkey to unlock Finora. Use your passphrase.');
     this.name = 'PasskeyUnsupported';
@@ -34,7 +33,7 @@ export class PasskeyUnsupported extends Error {
 
 /** True when this browser can probably do it. The real test is registering a passkey. */
 export async function passkeySupport(): Promise<boolean> {
-  if (isNative() || typeof window === 'undefined' || !window.PublicKeyCredential || !window.isSecureContext) return false;
+  if (typeof window === 'undefined' || !window.PublicKeyCredential || !window.isSecureContext) return false;
   try {
     if (!(await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable())) return false;
     const caps = await (PublicKeyCredential as unknown as PrfCapabilities).getClientCapabilities?.();

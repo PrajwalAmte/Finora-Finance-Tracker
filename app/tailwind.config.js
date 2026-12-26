@@ -35,13 +35,8 @@ export default {
           500: '#F59E0B', 600: '#D97706', 700: '#B45309', 800: '#92400E', 900: '#78350F', 950: '#451A03',
         },
       },
-      borderRadius: {
-        '2.5xl': '1.25rem',
-        '4xl': '2rem',
-      },
       boxShadow: {
         card: '0 1px 2px rgba(10,10,13,0.04), 0 10px 30px -14px rgba(10,10,13,0.18)',
-        glow: '0 1px 2px rgba(16,16,24,0.12)',
         float: '0 20px 50px -18px rgba(0,0,0,0.65)',
       },
       animation: {

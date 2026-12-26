@@ -1,26 +1,29 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { catchUp, type CatchUpReport } from '../domain/catchUp';
-import { parseDate, today } from '../domain/dates';
+import { today } from '../domain/dates';
 import { computePositions, type Position } from '../domain/portfolio';
-import { upcoming } from '../domain/planner/calendar';
 import { snapshotFor } from '../domain/networth';
 import { upsertMany } from '../domain/records';
 import type { VaultData } from '../domain/types';
-import { onAppState, onAppUrl, requestPersistentStorage, scheduleReminders, setScreenProtection } from '../platform/device';
-import { acceptCaptureUrl } from '../capture/inbox';
+import { onAppState, requestPersistentStorage } from '../platform/device';
 import { attachCloud, detachCloud, handleOAuthReturn } from './cloud';
 import { session } from '../vault/session';
 import { VaultStore } from '../vault/store';
 import { applyTheme } from './theme';
 import { toast } from './toast';
-import { inr } from './format';
 
-export type Phase = 'loading' | 'new' | 'locked' | 'unlocked';
+type Phase = 'loading' | 'new' | 'locked' | 'unlocked';
 
 interface VaultContextValue {
   phase: Phase;
   store: VaultStore | null;
-  lastCatchUp: CatchUpReport | null;
+  /** Looking around with sample data: everything works, nothing is saved, no vault exists. */
+  demo: boolean;
+  openDemo: () => Promise<void>;
+  /** Drop the sample. `start` goes straight to creating a vault instead of the welcome screen. */
+  leaveDemo: (start?: boolean) => void;
+  /** The person tapped "Create my vault" inside the sample. */
+  readyToStart: boolean;
   open: (data: VaultData) => void;
   lock: () => Promise<void>;
   reset: () => Promise<void>;
@@ -36,33 +39,23 @@ function describe(report: CatchUpReport): string | null {
   return parts.length ? `${parts.join(' · ')} since you were last here` : null;
 }
 
-/** Upcoming EMIs and SIP debits become local notifications at 9am on the day. */
-function remind(data: VaultData) {
-  const items = upcoming(data, 14).filter(i => i.kind === 'EMI' || i.kind === 'SIP' || i.kind === 'BILL');
-  scheduleReminders(items.map((i, idx) => {
-    const at = parseDate(i.date);
-    at.setHours(9, 0, 0, 0);
-    return { id: 1000 + idx, title: i.kind === 'EMI' ? 'EMI due today' : i.kind === 'SIP' ? 'SIP debit today' : 'Bill due today', body: `${i.title}: ${inr(i.amount)}`, at };
-  }));
-}
-
 export const VaultProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [phase, setPhase] = useState<Phase>('loading');
   const [store, setStore] = useState<VaultStore | null>(null);
-  const [lastCatchUp, setLastCatchUp] = useState<CatchUpReport | null>(null);
+  const [demo, setDemo] = useState(false);
+  const [readyToStart, setReadyToStart] = useState(false);
+  const demoRef = useRef(false);
+  demoRef.current = demo;
   const backgroundAt = useRef<number | null>(null);
   const storeRef = useRef<VaultStore | null>(null);
   storeRef.current = store;
 
   useEffect(() => {
     applyTheme('dark');
-    setScreenProtection(true);
     session.onSaveError = e => toast.error(`Could not save: ${(e as Error).message}`);
     session.hasVault().then(has => setPhase(has ? 'locked' : 'new'));
     // Coming back from Google/Dropbox sign-in: finish it now; the link is saved once the vault opens.
     void handleOAuthReturn();
-    // Listen before unlock so a message that cold-starts the app waits in memory until the vault opens.
-    return onAppUrl(url => { acceptCaptureUrl(url); });
   }, []);
 
   const open = useCallback((data: VaultData) => {
@@ -70,36 +63,55 @@ export const VaultProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     const s = new VaultStore(result.data, d => session.save(d));
     if (result.changed) session.save(result.data);
     setStore(s);
-    setLastCatchUp(result.report);
+    setReadyToStart(false);
     setPhase('unlocked');
     applyTheme(result.data.settings.theme);
-    setScreenProtection(true);
-    remind(result.data);
-    // Web: ask the browser to keep the vault even under storage pressure.
-    requestPersistentStorage();
+    void requestPersistentStorage();
     void attachCloud(s);
     const msg = describe(result.report);
     if (msg) setTimeout(() => toast.info(msg), 600);
   }, []);
 
+  const openDemo = useCallback(async () => {
+    const { sampleVault } = await import('../demo/sample');
+    window.history.replaceState(null, '', '#/');
+    // No persist callback or cloud: the sample lives in memory and dies with it.
+    setStore(new VaultStore(sampleVault(), () => {}));
+    setDemo(true);
+    setPhase('unlocked');
+  }, []);
+
+  const leaveDemo = useCallback((start = false) => {
+    window.history.replaceState(null, '', '#/');
+    setStore(null);
+    setDemo(false);
+    setReadyToStart(start);
+    setPhase('new');
+    applyTheme('dark');
+  }, []);
+
   const lock = useCallback(async () => {
+    if (demoRef.current) return leaveDemo();
     detachCloud();
     await session.lock();
     setStore(null);
     setPhase('locked');
     applyTheme('dark');
-  }, []);
+  }, [leaveDemo]);
 
   const reset = useCallback(async () => {
+    if (demoRef.current) return leaveDemo();
     detachCloud();
     await session.erase();
+    window.history.replaceState(null, '', '#/');
     setStore(null);
     setPhase('new');
-  }, []);
+  }, [leaveDemo]);
 
   // Auto-lock after N minutes in the background, and save before the OS can suspend us.
   useEffect(() => {
     return onAppState(active => {
+      if (demoRef.current) return;
       const s = storeRef.current;
       if (!active) {
         backgroundAt.current = Date.now();
@@ -107,7 +119,6 @@ export const VaultProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           // Keep today's snapshot current with whatever changed while the app was open.
           const d = s.get();
           s.replace({ ...d, snapshots: upsertMany(d.snapshots, [snapshotFor(d, today())]) });
-          remind(s.get());
         }
         session.flush().catch(() => {});
         return;
@@ -128,7 +139,7 @@ export const VaultProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     });
   }, [lock]);
 
-  const value = useMemo(() => ({ phase, store, lastCatchUp, open, lock, reset }), [phase, store, lastCatchUp, open, lock, reset]);
+  const value = useMemo(() => ({ phase, store, demo, openDemo, leaveDemo, readyToStart, open, lock, reset }), [phase, store, demo, openDemo, leaveDemo, readyToStart, open, lock, reset]);
   return <VaultContext.Provider value={value}>{children}</VaultContext.Provider>;
 };
 

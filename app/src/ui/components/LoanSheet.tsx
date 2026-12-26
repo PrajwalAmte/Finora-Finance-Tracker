@@ -3,14 +3,13 @@ import { Button } from './Button';
 import { AmountField, DateField, SelectField, Segmented, Sheet, TextField } from './kit';
 import { D, dec } from '../../domain/money';
 import { today } from '../../domain/dates';
-import { create, live, touch } from '../../domain/records';
+import { create, live, touch, upsertMany } from '../../domain/records';
 import { catchUpLoan, emiFor, monthlyRate, newLoanFields } from '../../domain/loans';
 import type { Compounding, InterestType, Loan } from '../../domain/types';
 import { useData, useStore } from '../vault';
 import { inr } from '../format';
 import { toast } from '../toast';
 import { SELF_OWNER_ID } from '../../vault/schema';
-import { upsertMany } from '../../domain/records';
 
 /**
  * Add a loan from what is on the sanction letter. For a loan that started in the past, give the

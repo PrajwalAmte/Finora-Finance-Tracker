@@ -5,7 +5,11 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1" />
     <meta name="theme-color" content="#0b0b12" />
     <meta name="color-scheme" content="light dark" />
-    <meta name="description" content="Investments, SIPs, loans, spending and capital-gains tax, encrypted on your device. No account." />
+    <meta name="description" content="Track investments, tax, loans and spending without signing up. Your data is encrypted and stays on your own device. Try it with sample data." />
+    <!-- Link previews, when someone shares Finora in a chat. -->
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Finora: all your money in one place, your own phone" />
+    <meta property="og:description" content="Track investments, tax, loans and spending without signing up. Your data is encrypted and stays on your device. Try it with sample data." />
     <!-- Installed iPhone web app: full screen with the content under a translucent status bar. -->
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
@@ -13,10 +17,9 @@
     <meta name="apple-mobile-web-app-title" content="Finora" />
     <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
     <link rel="icon" type="image/png" href="icons/favicon-64.png" />
-    <!-- Network access is limited to the price sources: AMFI and Yahoo directly in the native apps,
-         the app's own /api functions ('self') in the PWA; Google Drive and Dropbox only when the user
-         links one to keep an encrypted copy of the vault. -->
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; worker-src 'self' blob:; manifest-src 'self'; connect-src 'self' https://portal.amfiindia.com https://query1.finance.yahoo.com https://www.googleapis.com https://api.dropboxapi.com https://content.dropboxapi.com capacitor: http://localhost https://localhost; font-src 'self' data:" />
+    <!-- Prices come through the app's own /api functions ('self'). Google Drive and Dropbox are used
+         only when someone turns on cloud sync. tools/privacy.test.ts holds this list in place. -->
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; worker-src 'self' blob:; manifest-src 'self'; connect-src 'self' https://www.googleapis.com https://api.dropboxapi.com https://content.dropboxapi.com; font-src 'self' data:" />
     <title>Finora</title>
   </head>
   <body>

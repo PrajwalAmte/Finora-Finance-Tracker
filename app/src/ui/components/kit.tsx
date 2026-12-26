@@ -91,7 +91,7 @@ export const Screen: React.FC<{ title: string; back?: boolean | string; actions?
     <div className="min-h-full">
       <header
         className={cx('sticky top-0 z-30 transition-colors duration-300', compact ? 'bg-neutral-50/80 dark:bg-neutral-950/75 backdrop-blur-xl border-b hairline' : 'bg-transparent border-b border-transparent')}
-        style={{ paddingTop: 'env(safe-area-inset-top)' }}
+        style={{ paddingTop: 'var(--safe-top, env(safe-area-inset-top))' }}
       >
         <div className="h-14 flex items-center gap-1 px-2 max-w-2xl mx-auto">
           {back && (
@@ -277,7 +277,7 @@ const fieldClass = cx(
   'focus:outline-none focus:ring-2 focus:ring-primary-400/70 focus:bg-white dark:focus:bg-white/[0.07]',
 );
 
-export const Field: React.FC<{ label: string; hint?: string; error?: string; children: (id: string) => React.ReactNode }> = ({ label, hint, error, children }) => {
+const Field: React.FC<{ label: string; hint?: string; error?: string; children: (id: string) => React.ReactNode }> = ({ label, hint, error, children }) => {
   const id = useId();
   return (
     <div>
@@ -331,8 +331,3 @@ export const DateField: React.FC<{ label: string; value: string; onChange: (v: s
     {id => <input id={id} type="date" value={value} min={min} max={max} onChange={e => onChange(e.target.value)} className={cx(fieldClass, 'min-w-0 max-w-full appearance-none text-left [&::-webkit-date-and-time-value]:text-left [&::-webkit-date-and-time-value]:min-h-[1.5em] dark:[color-scheme:dark]')} />}
   </Field>
 );
-
-export function useDisclosure(initial = false): [boolean, () => void, () => void] {
-  const [open, setOpen] = useState(initial);
-  return [open, () => setOpen(true), () => setOpen(false)];
-}

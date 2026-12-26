@@ -20,11 +20,11 @@ export function nextInstallment(sip: Sip, after: ISODate = today()): ISODate | u
 }
 
 /** Deterministic id so two devices recording the same installment do not double it after a merge. */
-export function installmentTxnId(sip: Sip, date: ISODate): string {
+function installmentTxnId(sip: Sip, date: ISODate): string {
   return `sip-${sip.id}-${date}`;
 }
 
-export function installmentTxn(sip: Sip, holding: Holding, date: ISODate, nav = holding.currentPrice): Txn | null {
+function installmentTxn(sip: Sip, holding: Holding, date: ISODate, nav = holding.currentPrice): Txn | null {
   if (!nav || D(nav).lte(0)) return null;
   const amount = D(sip.amount);
   return create<Txn>({
@@ -35,7 +35,7 @@ export function installmentTxn(sip: Sip, holding: Holding, date: ISODate, nav = 
   });
 }
 
-export interface SipCatchUp {
+interface SipCatchUp {
   sip: Sip;
   txns: Txn[];
   /** Installments that fell due but could not be recorded (no linked fund or no NAV yet). */
@@ -69,8 +69,4 @@ export function catchUpSip(sip: Sip, holding: Holding | undefined, existing: Txn
 
 export function sipInvested(sip: Sip, txns: Txn[]): number {
   return live(txns).filter(t => t.sipId === sip.id && t.kind === 'BUY').reduce((s, t) => s + D(t.amount).toNumber(), 0);
-}
-
-export function sipInstallmentCount(sip: Sip, txns: Txn[]): number {
-  return live(txns).filter(t => t.sipId === sip.id && t.kind === 'BUY').length;
 }

@@ -4,7 +4,7 @@ import { live } from '../records';
 import type { Position } from '../portfolio';
 import type { Goal, Sip } from '../types';
 
-export interface GoalProgress {
+interface GoalProgress {
   goal: Goal;
   months: number;
   /** Target grown by inflation to the target date. */

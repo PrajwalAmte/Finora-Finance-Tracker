@@ -18,7 +18,7 @@ export function monthlyRate(annualRatePct: DecInput, interestType: InterestType,
   return annual.plus(1).pow(new Decimal(1).div(12)).minus(1);
 }
 
-export function loanRate(loan: Pick<Loan, 'annualRate' | 'interestType' | 'compounding'>): Decimal {
+function loanRate(loan: Pick<Loan, 'annualRate' | 'interestType' | 'compounding'>): Decimal {
   return monthlyRate(loan.annualRate, loan.interestType, loan.compounding);
 }
 
@@ -31,7 +31,7 @@ export function emiFor(principal: DecInput, monthly: Decimal, months: number): D
   return p.times(monthly).times(f).div(f.minus(1)).toDecimalPlaces(2);
 }
 
-export interface ScheduleRow {
+interface ScheduleRow {
   month: number;
   date: ISODate;
   emi: Decimal;
@@ -95,7 +95,7 @@ export function nextEmiDate(loan: Loan, after: ISODate = today()): ISODate {
  * The loan as it will stand when repayment begins: interest accrued up to the first EMI.
  * Loans that are already repaying come back unchanged.
  */
-export function atRepaymentStart(loan: Loan): Loan {
+function atRepaymentStart(loan: Loan): Loan {
   if (!loan.firstEmiDate || loan.balanceAsOf >= loan.firstEmiDate) return loan;
   const asOf = addDays(loan.firstEmiDate, -1);
   return { ...loan, balance: dec(accrueBalance(loan, asOf)), balanceAsOf: asOf };
@@ -169,7 +169,7 @@ export function applyPrepayment(loan: Loan, amount: DecInput, date: ISODate, mod
   };
 }
 
-export interface PrepayComparison {
+interface PrepayComparison {
   baseline: { months: number; interest: Decimal; endDate?: ISODate };
   prepay: { months: number; interest: Decimal; endDate?: ISODate; emi: Decimal };
   interestSaved: Decimal;

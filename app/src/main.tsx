@@ -9,6 +9,6 @@ createRoot(document.getElementById('root')!).render(
   </StrictMode>,
 );
 
-if (import.meta.env.MODE === 'pwa') {
+if (import.meta.env.PROD) {
   import('./ui/pwa').then(m => m.registerPwa());
 }

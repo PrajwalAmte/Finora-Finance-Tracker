@@ -20,7 +20,7 @@ Pick one:
 
 | Source | How |
 |---|---|
-| **Backup file** (simplest) | In the app: Settings → Backup and sync → Export. Save the `.finora` file to your computer. Re-export when you want newer data. |
+| **Backup file** (simplest) | In the app: Settings → Backup file → Save encrypted backup. Put the `.finora` file on your computer. Save a new one when you want newer data. |
 | **Synced file** | With Google Drive or Dropbox linked, the app keeps `Finora vault.finora-sync` in your cloud account. Download it (or use the Drive desktop app). It updates whenever the app syncs, and the server re-reads it when it changes. For this file the recovery code also works as the secret. |
 
 ## Set up
@@ -40,7 +40,7 @@ cd app && npm install
       "cwd": "/absolute/path/to/Finora/app",
       "env": {
         "FINORA_FILE": "/absolute/path/to/Finora backup.finora",
-        "FINORA_PASSPHRASE": "your vault passphrase"
+        "FINORA_PASSPHRASE": "the passphrase of that file"
       }
     }
   }
@@ -53,7 +53,7 @@ cd app && npm install
 claude mcp add finora --env FINORA_FILE="/path/to/backup.finora" --env FINORA_PASSPHRASE="..." -- /absolute/path/to/Finora/app/node_modules/.bin/tsx /absolute/path/to/Finora/app/tools/mcp/server.ts
 ```
 
-The passphrase sits in that config file in plain text, so keep the file private. Use a backup export passphrase that is different from your phone unlock passphrase if you want to limit the damage of a leaked config.
+The passphrase sits in that config file in plain text, so keep the file private. To limit the damage of a leaked config, give the backup file a different passphrase from your vault.
 
 ## Tools
 

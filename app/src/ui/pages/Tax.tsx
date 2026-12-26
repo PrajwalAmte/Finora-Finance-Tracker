@@ -44,7 +44,7 @@ export default function TaxPage() {
   };
 
   return (
-    <Screen title="Capital gains tax" subtitle="Estimated on this phone from your transactions" back>
+    <Screen title="Capital gains tax" subtitle="An estimate from your transactions" back>
       <div className="flex gap-2 overflow-x-auto -mx-4 px-4 no-scrollbar">
         {fyOptions().map(o => <Chip key={o} active={o === fy} onClick={() => setFy(o)}>FY {o}</Chip>)}
       </div>
@@ -62,12 +62,12 @@ export default function TaxPage() {
         </div>
         <div className="grid grid-cols-2 gap-2 mt-4">
           <Button size="sm" variant="secondary" iconLeft={<Download size={16} />} disabled={!report.rows.some(r => r.section112A)} onClick={() => exportCsv('112a')}>Schedule 112A</Button>
-          <Button size="sm" variant="secondary" iconLeft={<Download size={16} />} disabled={report.rows.length === 0} onClick={() => exportCsv('all')}>All gains (CSV)</Button>
+          <Button size="sm" variant="secondary" iconLeft={<Download size={16} />} disabled={report.rows.length === 0} onClick={() => exportCsv('all')}>All gains</Button>
         </div>
       </HeroCard>
 
       {isCurrent && (
-        <Section title="Tax-gain harvesting">
+        <Section title="Use your tax-free limit">
           {harvest.length === 0 ? (
             <Panel className="p-4 text-sm text-neutral-500 flex gap-2"><Scissors size={18} className="shrink-0" />{report.exemptionLeft.lte(0) ? 'This year’s tax-free limit is already used.' : 'No long-term equity gains to book right now.'}</Panel>
           ) : (

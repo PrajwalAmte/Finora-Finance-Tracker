@@ -9,6 +9,7 @@ import { tradeFields } from '../../domain/portfolio';
 import type { AssetType, Holding, TaxClass, Txn } from '../../domain/types';
 import { navIndex } from '../../market/prices';
 import { searchSchemes, type Scheme } from '../../market/amfi';
+import { canHide } from '../../market/shareGroups';
 import { useData, useStore } from '../vault';
 import { toast } from '../toast';
 import { SELF_OWNER_ID } from '../../vault/schema';
@@ -31,6 +32,7 @@ export const HoldingSheet: React.FC<{ open: boolean; onClose: () => void; holdin
   const [type, setType] = useState<AssetType>('MUTUAL_FUND');
   const [name, setName] = useState('');
   const [symbol, setSymbol] = useState('');
+  const [cannotHide, setCannotHide] = useState(false);
   const [scheme, setScheme] = useState<Scheme | null>(null);
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<Scheme[]>([]);
@@ -67,6 +69,14 @@ export const HoldingSheet: React.FC<{ open: boolean; onClose: () => void; holdin
     }, 250);
     return () => { cancelled = true; clearTimeout(t); };
   }, [query, type]);
+
+  // Wait for a pause in typing: every half-typed symbol is missing from the list.
+  useEffect(() => {
+    setCannotHide(false);
+    if (!symbol.trim()) return;
+    const t = setTimeout(() => setCannotHide(!canHide(symbol)), 500);
+    return () => clearTimeout(t);
+  }, [symbol]);
 
   const pickScheme = (s: Scheme) => {
     setScheme(s);
@@ -127,7 +137,10 @@ export const HoldingSheet: React.FC<{ open: boolean; onClose: () => void; holdin
       )}
       <TextField label="Name" value={name} onChange={setName} />
       {(type === 'STOCK' || type === 'ETF' || type === 'BOND' || type === 'GOLD') && (
-        <TextField label="NSE/BSE symbol" value={symbol} onChange={setSymbol} placeholder="INFY, NIFTYBEES, 500325.BO" hint="Used to refresh the price. NSE is assumed unless you add .BO." autoCapitalize="characters" />
+        <div>
+          <TextField label="NSE/BSE symbol" value={symbol} onChange={setSymbol} placeholder="INFY, NIFTYBEES, RELIANCE.BO" hint="Used to refresh the price. For BSE, add .BO to the name. BSE number codes do not work." autoCapitalize="characters" />
+          {cannotHide && <p role="status" className="mt-1.5 ml-1 text-xs text-warning-700 dark:text-warning-300">This one is not on Finora’s list, so its symbol can’t be hidden when prices refresh. How much you hold is never sent.</p>}
+        </div>
       )}
       {!holding && (
         <>

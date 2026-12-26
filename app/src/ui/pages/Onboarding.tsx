@@ -1,22 +1,21 @@
-import React, { useEffect, useState } from 'react';
-import { Check, Cloud, Copy, FileUp, Fingerprint, KeyRound, Lock, ShieldCheck, WifiOff } from 'lucide-react';
+import React, { useState } from 'react';
+import { Cloud, Copy, FileUp, KeyRound } from 'lucide-react';
 import { Button } from '../components/Button';
-import { TextField } from '../components/kit';
+import { List, Row, TextField } from '../components/kit';
+import { InstallGate } from './InstallGate';
+import { Welcome } from './Welcome';
 import { session } from '../../vault/session';
-import { biometryAvailable } from '../../platform/secure';
-import { pickFile } from '../../platform/device';
+import { deviceWord, pickFile } from '../../platform/device';
 import { newId } from '../../domain/records';
 import type { VaultData } from '../../domain/types';
 import { useVault } from '../vault';
 import { toast } from '../toast';
-import { cx } from '../format';
+import { cx, day } from '../format';
 import { WrongSecretError } from '../../vault/crypto';
-import { patchSettings } from '../actions';
 import { strength } from '../labels';
-import { adoptFromCloud, cancelRestore, cloudSupported, connectCloud, useCloud } from '../cloud';
+import { adoptFromCloud, cancelRestore, connectCloud, useCloud } from '../cloud';
 import { providerLabel, providers } from '../../cloud/providers';
 import { stampDate } from '../../domain/dates';
-import { day } from '../format';
 
 const Shell: React.FC<{ children: React.ReactNode }> = ({ children }) => (
   <div className="min-h-full flex flex-col px-6 max-w-md mx-auto animate-rise" style={{ paddingTop: 'calc(env(safe-area-inset-top) + 32px)', paddingBottom: 'calc(env(safe-area-inset-bottom) + 24px)' }}>
@@ -24,22 +23,15 @@ const Shell: React.FC<{ children: React.ReactNode }> = ({ children }) => (
   </div>
 );
 
-/** App mark. */
-export const Logo: React.FC<{ size?: number }> = ({ size = 64 }) => (
-  <div className="relative" style={{ width: size, height: size }}>
-    <img src="icons/icon-192.png" alt="" className="relative rounded-[22%]" style={{ width: size, height: size }} />
-  </div>
-);
-
-const StepTitle: React.FC<{ eyebrow: string; title: string; body?: React.ReactNode }> = ({ eyebrow, title, body }) => (
+const StepTitle: React.FC<{ eyebrow?: string; title: string; body?: React.ReactNode }> = ({ eyebrow, title, body }) => (
   <>
-    <div className="text-[11px] font-semibold uppercase tracking-[0.22em] text-primary-600 dark:text-primary-300">{eyebrow}</div>
+    {eyebrow && <div className="text-[11px] font-semibold uppercase tracking-[0.22em] text-primary-600 dark:text-primary-300">{eyebrow}</div>}
     <h1 className="font-display text-[28px] leading-tight font-extrabold tracking-[-0.02em] mt-1.5">{title}</h1>
     {body && <p className="text-neutral-500 dark:text-neutral-400 mt-2 text-sm leading-relaxed">{body}</p>}
   </>
 );
 
-type Step = 'welcome' | 'passphrase' | 'recovery' | 'biometric' | 'import';
+type Step = 'welcome' | 'install' | 'existing' | 'passphrase' | 'recovery' | 'import';
 
 /** Setting up a new device from the encrypted copy in Google Drive or Dropbox. */
 const CloudRestore: React.FC<{ onCreateNew: () => void }> = ({ onCreateNew }) => {
@@ -68,19 +60,19 @@ const CloudRestore: React.FC<{ onCreateNew: () => void }> = ({ onCreateNew }) =>
       <div className="flex-1">
         <div className="h-14 w-14 rounded-2xl bg-primary-50 text-primary-600 dark:bg-primary-500/15 dark:text-primary-300 flex items-center justify-center mb-6"><Cloud size={26} /></div>
         {r.checking ? (
-          <StepTitle eyebrow="Cloud vault" title="Looking for your vault…" body={`Checking ${where}.`} />
+          <StepTitle eyebrow="Cloud sync" title="Looking for your vault…" body={`Checking ${where}.`} />
         ) : r.error ? (
-          <StepTitle eyebrow="Cloud vault" title="Could not reach your cloud" body={r.error} />
+          <StepTitle eyebrow="Cloud sync" title="Could not reach your cloud" body={r.error} />
         ) : r.file ? (
           <>
-            <StepTitle eyebrow="Cloud vault" title="Found your vault" body={<>In {where}, last saved {day(stampDate(r.file.updatedAt))}. Enter its passphrase to open it on this device.</>} />
+            <StepTitle eyebrow="Cloud sync" title="Found your vault" body={<>In {where}, last saved {day(stampDate(r.file.updatedAt))}. Enter its passphrase to open it on this device.</>} />
             <form className="mt-6 space-y-4" onSubmit={e => { e.preventDefault(); unlock(); }}>
               <TextField label="Passphrase" type="password" value={pass} onChange={setPass} autoFocus autoComplete="current-password" error={error} />
               <Button type="submit" size="lg" fullWidth disabled={!pass} isLoading={busy}>Open vault</Button>
             </form>
           </>
         ) : (
-          <StepTitle eyebrow="Cloud vault" title="No vault there yet" body={`${where} has no Finora vault. Create one now and it will be saved there automatically.`} />
+          <StepTitle eyebrow="Cloud sync" title="No vault there yet" body={`${where} has no Finora vault. Create one now and it will be saved there automatically.`} />
         )}
       </div>
       {!r.checking && (
@@ -93,9 +85,13 @@ const CloudRestore: React.FC<{ onCreateNew: () => void }> = ({ onCreateNew }) =>
   );
 };
 
-export const Onboarding: React.FC = () => {
-  const { open } = useVault();
-  const [step, setStep] = useState<Step>('welcome');
+/**
+ * `mustInstall`: Safari on iPhone/iPad, where a vault may only be created once Finora is on the Home
+ * Screen (see InstallGate). The sample stores nothing, so it works there too.
+ */
+export const Onboarding: React.FC<{ mustInstall?: boolean }> = ({ mustInstall }) => {
+  const { open, readyToStart } = useVault();
+  const [step, setStep] = useState<Step>(!readyToStart ? 'welcome' : mustInstall ? 'install' : 'passphrase');
   const [name, setName] = useState('');
   const [pass, setPass] = useState('');
   const [confirm, setConfirm] = useState('');
@@ -104,13 +100,10 @@ export const Onboarding: React.FC = () => {
   const [confirmTail, setConfirmTail] = useState('');
   const [data, setData] = useState<VaultData | null>(null);
   const [initial, setInitial] = useState<VaultData | undefined>();
-  const [bio, setBio] = useState<{ available: boolean; label: string }>({ available: false, label: '' });
   const [importFile, setImportFile] = useState<Uint8Array<ArrayBuffer> | null>(null);
   const [importPass, setImportPass] = useState('');
 
-  useEffect(() => { biometryAvailable().then(setBio); }, []);
   const cloud = useCloud();
-  const cloudProviders = cloudSupported() ? providers().filter(p => p.available) : [];
 
   const st = strength(pass);
   const canCreate = pass.length >= 8 && pass === confirm && !busy;
@@ -129,12 +122,6 @@ export const Onboarding: React.FC = () => {
     }
   };
 
-  const finish = async (enableBio: boolean) => {
-    if (!data) return;
-    const on = enableBio && (await session.enableBiometric());
-    open({ ...data, settings: patchSettings(data.settings, { biometricEnabled: on }) });
-  };
-
   const readImport = async () => {
     if (!importFile) return;
     setBusy(true);
@@ -151,42 +138,31 @@ export const Onboarding: React.FC = () => {
     }
   };
 
+  if (step === 'install' || (mustInstall && cloud.restore)) {
+    return <InstallGate onBack={() => { cancelRestore(); setStep('welcome'); }} />;
+  }
+
   if (cloud.restore && step === 'welcome') {
     return <CloudRestore onCreateNew={() => setStep('passphrase')} />;
   }
 
   if (step === 'welcome') {
+    return <Welcome onStart={() => setStep(mustInstall ? 'install' : 'passphrase')} onExisting={() => setStep(mustInstall ? 'install' : 'existing')} />;
+  }
+
+  if (step === 'existing') {
     return (
       <Shell>
-        <div className="flex-1 flex flex-col justify-center">
-          <Logo />
-          <h1 className="font-display text-[40px] leading-[1.05] font-extrabold tracking-[-0.035em] mt-8">
-            Your money.<br /><span className="text-primary-600">Only on your phone.</span>
-          </h1>
-          <p className="text-neutral-500 dark:text-neutral-400 mt-3 text-[15px] leading-relaxed">Investments, SIPs, loans, spending and tax in one encrypted vault. No account, no server.</p>
-          <ul className="mt-9 space-y-3">
-            {[
-              [ShieldCheck, 'Private by design', 'AES-256 encrypted on this device. Nobody else can read it, not even us.'],
-              [WifiOff, 'Works offline', 'The internet is only used to fetch fund NAVs and stock prices.'],
-              [FileUp, 'Import in seconds', 'CAMS, KFintech, CDSL, NSDL, broker and bank statements.'],
-            ].map(([Icon, title, body], i) => {
-              const I = Icon as typeof ShieldCheck;
-              return (
-                <li key={title as string} className="surface rounded-2xl p-3.5 flex gap-3.5 items-start animate-rise" style={{ animationDelay: `${120 + i * 80}ms` }}>
-                  <span className="h-10 w-10 shrink-0 rounded-xl bg-primary-100 text-primary-700 dark:bg-primary-400/15 dark:text-primary-200 flex items-center justify-center"><I size={19} /></span>
-                  <div><div className="font-semibold text-[15px]">{title as string}</div><div className="text-neutral-500 dark:text-neutral-400 text-[13px] leading-snug mt-0.5">{body as string}</div></div>
-                </li>
-              );
-            })}
-          </ul>
+        <StepTitle title="Open your vault" body="You will need the passphrase you chose for it." />
+        <div className="mt-6 flex-1">
+          <List>
+            {providers().map(p => (
+              <Row key={p.id} icon={<Cloud size={18} />} title={`From ${p.label}`} subtitle="The copy Cloud sync saved there" onClick={() => connectCloud(p.id, 'restore')} chevron />
+            ))}
+            <Row icon={<FileUp size={18} />} title="From a backup file" subtitle="The .finora file you saved" onClick={() => setStep('import')} chevron />
+          </List>
         </div>
-        <div className="space-y-3">
-          <Button size="lg" fullWidth onClick={() => setStep('passphrase')}>Create my vault</Button>
-          {cloudProviders.map(p => (
-            <Button key={p.id} size="lg" variant="secondary" fullWidth iconLeft={<Cloud size={18} />} onClick={() => connectCloud(p.id, 'restore')}>Open my vault from {p.label}</Button>
-          ))}
-          <Button size="lg" variant="ghost" fullWidth onClick={() => setStep('import')}>I have a backup file</Button>
-        </div>
+        <Button variant="ghost" fullWidth onClick={() => setStep('welcome')}>Back</Button>
       </Shell>
     );
   }
@@ -194,7 +170,7 @@ export const Onboarding: React.FC = () => {
   if (step === 'import') {
     return (
       <Shell>
-        <StepTitle eyebrow="Restore" title="Open a backup" body={<>Pick a <b>.finora</b> export from your other phone, or an <b>.enc</b> file from the old Finora web app.</>} />
+        <StepTitle eyebrow="Restore" title="Open a backup" body={<>A <b>.finora</b> file, or an <b>.enc</b> file from the first version of Finora.</>} />
         <div className="mt-6 space-y-4 flex-1">
           <Button variant="outline" fullWidth iconLeft={<FileUp size={18} />} onClick={async () => {
             const f = await pickFile(['*/*']);
@@ -204,7 +180,7 @@ export const Onboarding: React.FC = () => {
         </div>
         <div className="space-y-3">
           <Button size="lg" fullWidth disabled={!importFile || !importPass} isLoading={busy} onClick={readImport}>Open backup</Button>
-          <Button variant="ghost" fullWidth onClick={() => setStep('welcome')}>Back</Button>
+          <Button variant="ghost" fullWidth onClick={() => setStep('existing')}>Back</Button>
         </div>
       </Shell>
     );
@@ -213,9 +189,9 @@ export const Onboarding: React.FC = () => {
   if (step === 'passphrase') {
     return (
       <Shell>
-        <StepTitle eyebrow="Step 1 of 2" title={initial ? 'Protect this phone’s copy' : 'Choose a passphrase'} body="It encrypts everything. A short sentence is easier to remember and harder to guess than a password." />
+        <StepTitle eyebrow="Step 1 of 2" title={initial ? `Protect this ${deviceWord()}’s copy` : 'Choose a passphrase'} body={`It encrypts everything you add and never leaves this ${deviceWord()}. A short sentence works well.`} />
         <div className="mt-6 space-y-4 flex-1">
-          {!initial && <TextField label="Your name" value={name} onChange={setName} placeholder="Shown on your portfolio" autoComplete="given-name" />}
+          {!initial && <TextField label="Your name" value={name} onChange={setName} placeholder="Optional" hint="Shown on your Home screen." autoComplete="given-name" />}
           <TextField label="Passphrase" type="password" value={pass} onChange={setPass} autoComplete="new-password" placeholder="e.g. my dosa is always crispy" />
           {pass && (
             <div>
@@ -225,43 +201,30 @@ export const Onboarding: React.FC = () => {
           )}
           <TextField label="Type it again" type="password" value={confirm} onChange={setConfirm} autoComplete="new-password" error={confirm && confirm !== pass ? 'Does not match' : undefined} />
         </div>
-        <Button size="lg" fullWidth disabled={!canCreate} isLoading={busy} onClick={create}>Continue</Button>
+        <div className="space-y-3">
+          <Button size="lg" fullWidth disabled={!canCreate} isLoading={busy} onClick={create}>Continue</Button>
+          <Button variant="ghost" fullWidth onClick={() => { setInitial(undefined); setStep('welcome'); }}>Back</Button>
+        </div>
       </Shell>
     );
   }
 
-  if (step === 'recovery') {
-    const groups = recovery.split('-');
-    const tail = groups[groups.length - 1];
-    return (
-      <Shell>
-        <div className="h-12 w-12 rounded-2xl bg-primary-100 text-primary-700 dark:bg-primary-400/15 dark:text-primary-200 flex items-center justify-center mb-5"><KeyRound /></div>
-        <StepTitle eyebrow="Step 2 of 2" title="Your recovery code" body="If you forget your passphrase, this code is the only way back in. It is shown once and never stored. Keep it on paper, not in a screenshot." />
-        <div className="mt-6 grid grid-cols-3 gap-2 font-mono text-[15px] font-semibold text-center select-all">
-          {groups.map((g, i) => <span key={i} className="surface py-2.5 rounded-xl tracking-[0.08em] animate-rise" style={{ animationDelay: `${i * 25}ms` }}>{g}</span>)}
-        </div>
-        <button className="mt-3 text-sm text-primary-600 inline-flex items-center gap-1" onClick={() => navigator.clipboard?.writeText(recovery).then(() => toast.info('Copied. Paste it somewhere safe, then clear your clipboard.'))}>
-          <Copy size={14} /> Copy
-        </button>
-        <div className="mt-6 flex-1">
-          <TextField label={`To confirm, type the last group (${groups.length})`} value={confirmTail} onChange={v => setConfirmTail(v.toUpperCase())} autoCapitalize="characters" autoComplete="off" />
-        </div>
-        <Button size="lg" fullWidth disabled={confirmTail.replace(/\s/g, '') !== tail} onClick={() => (bio.available ? setStep('biometric') : finish(false))}>I’ve saved it</Button>
-      </Shell>
-    );
-  }
-
+  const groups = recovery.split('-');
+  const tail = groups[groups.length - 1];
   return (
     <Shell>
-      <div className="flex-1 flex flex-col justify-center items-center text-center">
-        <div className="h-24 w-24 rounded-[30px] bg-primary-50 text-primary-600 dark:bg-primary-500/15 dark:text-primary-300 flex items-center justify-center mb-7 animate-pop-in"><Fingerprint size={46} /></div>
-        <h1 className="font-display text-[28px] font-extrabold tracking-[-0.02em]">Unlock with {bio.label}?</h1>
-        <p className="text-neutral-500 mt-2 text-sm max-w-xs">Your vault key is kept in this phone’s secure hardware and released only after {bio.label}. You can still use your passphrase.</p>
+      <div className="h-12 w-12 rounded-2xl bg-primary-100 text-primary-700 dark:bg-primary-400/15 dark:text-primary-200 flex items-center justify-center mb-5"><KeyRound /></div>
+      <StepTitle eyebrow="Step 2 of 2" title="Your recovery code" body="If you forget your passphrase, this code is the only way back in. Write it on paper. It is shown once, and we never have it." />
+      <div className="mt-6 grid grid-cols-3 gap-2 font-mono text-[15px] font-semibold text-center select-all">
+        {groups.map((g, i) => <span key={i} className="surface py-2.5 rounded-xl tracking-[0.08em] animate-rise" style={{ animationDelay: `${i * 25}ms` }}>{g}</span>)}
       </div>
-      <div className="space-y-3">
-        <Button size="lg" fullWidth iconLeft={<Check size={18} />} onClick={() => finish(true)}>Turn on {bio.label}</Button>
-        <Button size="lg" variant="ghost" fullWidth iconLeft={<Lock size={18} />} onClick={() => finish(false)}>Use passphrase only</Button>
+      <button className="mt-3 text-sm text-primary-600 inline-flex items-center gap-1" onClick={() => navigator.clipboard?.writeText(recovery).then(() => toast.info('Copied. Paste it somewhere safe, then clear your clipboard.'))}>
+        <Copy size={14} /> Copy
+      </button>
+      <div className="mt-6 flex-1">
+        <TextField label={`To confirm, type the last group (${groups.length})`} value={confirmTail} onChange={v => setConfirmTail(v.toUpperCase())} autoCapitalize="characters" autoComplete="off" />
       </div>
+      <Button size="lg" fullWidth disabled={confirmTail.replace(/\s/g, '') !== tail} onClick={() => data && open(data)}>I’ve saved it</Button>
     </Shell>
   );
 };

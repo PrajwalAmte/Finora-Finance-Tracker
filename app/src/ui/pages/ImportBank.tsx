@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { FileUp } from 'lucide-react';
 import { Button } from '../components/Button';
+import { ReadHere } from '../components/Privacy';
 import { List, Money, Panel, Screen, SelectField } from '../components/kit';
 import { pickFile } from '../../platform/device';
 import { parseBankStatement } from '../../importers';
@@ -59,15 +60,16 @@ export default function ImportBankPage() {
       {!rows ? (
         <>
           <Panel className="p-4 text-sm text-neutral-600 dark:text-neutral-400">
-            Download your statement as <b>Excel or CSV</b> from net banking (HDFC, ICICI, SBI, Axis, Kotak and most others work). It is read on this phone; categories come from your own past choices.
+            Download your statement as <b>Excel or CSV</b> from net banking. HDFC, ICICI, SBI, Axis, Kotak and most other banks work.
           </Panel>
           <Button size="lg" fullWidth iconLeft={<FileUp size={18} />} isLoading={busy} onClick={choose}>Choose statement</Button>
+          <ReadHere />
         </>
       ) : (
         <>
           <Panel className="p-4 text-sm">
             <div className="font-semibold">{bank ? `${bank} statement` : 'Bank statement'}: {rows.length} transactions</div>
-            <div className="text-neutral-500">{rows.filter(r => r.duplicate).length} look like ones you already have and are unticked.</div>
+            <div className="text-neutral-500">{rows.filter(r => r.duplicate).length} look like entries you already have, so they are unticked.</div>
           </Panel>
           <div className="grid grid-cols-2 gap-3">
             <SelectField label="Paid with" value={method} onChange={setMethod} options={data.settings.paymentMethods.map(m => ({ value: m, label: m }))} />

@@ -9,11 +9,13 @@ import { D, ZERO } from '../../domain/money';
 import { live } from '../../domain/records';
 import { nextEmiDate, remainingSchedule } from '../../domain/loans';
 import { day } from '../format';
+import { useOpenParam } from '../openParam';
 
 export default function LoansPage() {
   const data = useData();
   const navigate = useNavigate();
   const [adding, setAdding] = useState(false);
+  useOpenParam(what => { if (what === 'add') setAdding(true); });
   const loans = live(data.loans);
   const open = loans.filter(l => !l.closedAt);
   const closed = loans.filter(l => l.closedAt);
@@ -23,7 +25,7 @@ export default function LoansPage() {
   return (
     <Screen title="Loans" actions={<><PrivacyToggle /><IconButton label="Add loan" onClick={() => setAdding(true)}><Plus size={22} /></IconButton></>}>
       {open.length === 0 && closed.length === 0 ? (
-        <Empty icon={<Landmark />} title="No loans" body="Add a home, car, education or personal loan. Balances move forward by themselves every EMI date." action={<Button onClick={() => setAdding(true)}>Add loan</Button>} />
+        <Empty icon={<Landmark />} title="No loans" body="Add a home, car, education or personal loan. The balance updates itself on every EMI date." action={<Button onClick={() => setAdding(true)}>Add loan</Button>} />
       ) : (
         <>
           <Panel className="p-4 grid grid-cols-2 gap-3">

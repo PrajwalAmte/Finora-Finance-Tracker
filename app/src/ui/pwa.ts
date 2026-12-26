@@ -3,7 +3,7 @@ import { session } from '../vault/session';
 import { toast } from './toast';
 
 /**
- * Service worker for the PWA build. A new version waits until the user taps Update, so a reload
+ * Service worker. A new version waits until the user taps Update, so a reload
  * never interrupts typing; pending changes are flushed to storage before it reloads.
  */
 export function registerPwa(): void {

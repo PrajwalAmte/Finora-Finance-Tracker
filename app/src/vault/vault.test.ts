@@ -50,7 +50,7 @@ describe('export files', () => {
     await expect(decryptExport(bytes, 'nope')).rejects.toBeInstanceOf(WrongSecretError);
   });
 
-  it('opens files written by the old web app (salt‖iv‖ciphertext, PBKDF2-310k)', async () => {
+  it('opens files written by the first version (salt‖iv‖ciphertext, PBKDF2-310k)', async () => {
     // Same steps as the old local-vault-crypto.ts encryptVault.
     const salt = crypto.getRandomValues(new Uint8Array(16));
     const iv = crypto.getRandomValues(new Uint8Array(12));

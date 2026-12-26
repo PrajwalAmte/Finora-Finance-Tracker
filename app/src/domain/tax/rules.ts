@@ -8,14 +8,14 @@ import type { TaxClass } from '../types';
  *
  * To update for a new Budget, append a rule with the new `from` date and bump RULES_VERSION.
  */
-export interface ClassRule {
+interface ClassRule {
   /** Held for more than this many months = long term. */
   longTermMonths: number;
   shortRate: number | 'SLAB';
   longRate: number | 'SLAB';
 }
 
-export interface GainRule {
+interface GainRule {
   from: ISODate;
   equity: ClassRule;
   /** Debt funds bought before 1 Apr 2023. */
@@ -25,7 +25,7 @@ export interface GainRule {
 
 export const RULES_VERSION = '2024-07-23';
 
-export const GAIN_RULES: GainRule[] = [
+const GAIN_RULES: GainRule[] = [
   {
     from: '2018-04-01',
     equity: { longTermMonths: 12, shortRate: 15, longRate: 10 },
@@ -48,7 +48,7 @@ export const DEBT_SLAB_FROM: ISODate = '2023-04-01';
 export const GRANDFATHER_BEFORE: ISODate = '2018-02-01';
 
 /** Yearly exemption on equity long-term gains (s.112A), by the financial year it starts in. */
-export const LTCG_EXEMPTION: { fromFy: number; amount: number }[] = [
+const LTCG_EXEMPTION: { fromFy: number; amount: number }[] = [
   { fromFy: 2018, amount: 100000 },
   { fromFy: 2024, amount: 125000 },
 ];

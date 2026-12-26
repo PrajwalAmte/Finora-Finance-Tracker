@@ -1,12 +1,12 @@
 import { D, Decimal, ZERO, type DecInput } from '../money';
-import { addMonths, financialYear, financialYearRange, today, type ISODate } from '../dates';
+import { addMonths, financialYearRange, today, type ISODate } from '../dates';
 import type { Position, RealizedLot } from '../portfolio';
 import type { Holding, TaxClass } from '../types';
 import { CESS_PCT, DEBT_SLAB_FROM, GRANDFATHER_BEFORE, classRule, exemptionFor, ruleFor } from './rules';
 
 export type Term = 'SHORT' | 'LONG';
 
-export interface GainRow {
+interface GainRow {
   holding: Holding;
   buyDate: ISODate;
   sellDate: ISODate;
@@ -44,7 +44,7 @@ export function grandfatheredCost(actualCost: Decimal, units: Decimal, fmvPerUni
   return Decimal.max(actualCost, Decimal.min(fmv, saleValue));
 }
 
-export function gainRow(holding: Holding, lot: RealizedLot): GainRow {
+function gainRow(holding: Holding, lot: RealizedLot): GainRow {
   const term: Term = isLongTerm(holding.taxClass, lot.buyDate, lot.sellDate) ? 'LONG' : 'SHORT';
   const canGrandfather = holding.taxClass === 'EQUITY' && term === 'LONG' && lot.buyDate < GRANDFATHER_BEFORE && !!holding.fmv2018;
   const taxCost = canGrandfather ? grandfatheredCost(lot.cost, lot.units, holding.fmv2018, lot.proceeds) : lot.cost;
@@ -65,7 +65,7 @@ export function gainRow(holding: Holding, lot: RealizedLot): GainRow {
   };
 }
 
-export function gainRows(positions: Position[], fy: string): GainRow[] {
+function gainRows(positions: Position[], fy: string): GainRow[] {
   const { start, end } = financialYearRange(fy);
   const rows: GainRow[] = [];
   for (const p of positions) {
@@ -76,7 +76,7 @@ export function gainRows(positions: Position[], fy: string): GainRow[] {
   return rows.sort((a, b) => a.sellDate.localeCompare(b.sellDate));
 }
 
-export interface Bucket {
+interface Bucket {
   term: Term;
   rate: number | 'SLAB';
   section112A: boolean;
@@ -179,7 +179,7 @@ export function taxReport(positions: Position[], fy: string, slabRatePct: DecInp
   };
 }
 
-export interface HarvestSuggestion {
+interface HarvestSuggestion {
   position: Position;
   units: Decimal;
   saleValue: Decimal;
@@ -188,7 +188,7 @@ export interface HarvestSuggestion {
   taxSaved: Decimal;
 }
 
-export interface LossCandidate {
+interface LossCandidate {
   position: Position;
   units: Decimal;
   loss: Decimal;
@@ -275,8 +275,4 @@ export function lossCandidates(positions: Position[], asOf: ISODate = today()): 
     }
   }
   return out.sort((a, b) => b.loss.cmp(a.loss));
-}
-
-export function currentFy(): string {
-  return financialYear(today());
 }

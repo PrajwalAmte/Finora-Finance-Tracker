@@ -1,5 +1,5 @@
 import { D, Decimal, ZERO, dec, price, units } from '../domain/money';
-import { parseLooseDate } from '../capture/textParsers';
+import { parseLooseDate } from '../domain/dates';
 import type { AssetType } from '../domain/types';
 import type { ParsedHolding, ParsedTxn, StatementPreview } from './types';
 

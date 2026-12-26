@@ -1,10 +1,11 @@
 import React, { useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Area, AreaChart, ResponsiveContainer, Tooltip, YAxis } from 'recharts';
-import { AlertTriangle, ArrowDownRight, ArrowUpRight, CalendarClock, ChevronRight, FileUp, PartyPopper, Search, Settings as SettingsIcon, Sparkles, X } from 'lucide-react';
+import { AlertTriangle, ArrowDownRight, ArrowUpRight, CalendarClock, ChevronRight, LayoutGrid, PartyPopper, Search, Settings as SettingsIcon, Sparkles, X } from 'lucide-react';
 import { HeroCard, IconButton, List, Money, Panel, PrivacyToggle, Row, Screen, Section, usePrivacy } from '../components/kit';
 import { QuickAdd } from '../components/QuickAdd';
-import { Button } from '../components/Button';
+import { SetupGuide } from '../components/SetupGuide';
+import { DataStatus } from '../components/Privacy';
 import { useData, usePositions, useStore } from '../vault';
 import { netWorth, snapshotSeries } from '../../domain/networth';
 import { safeToSpend, upcoming } from '../../domain/planner/calendar';
@@ -14,9 +15,9 @@ import { daysBetween, today } from '../../domain/dates';
 import { cx, day, inrShort } from '../format';
 import { setSettings } from '../actions';
 import { OwnerChips, useOwner } from '../owner';
-import { isNative } from '../../platform/device';
 import { calendarVisual, rowIcon } from '../visuals';
-import { SyncBadge } from '../components/CloudVault';
+import { SyncBadge } from '../components/CloudSync';
+import { useCloud } from '../cloud';
 
 const SEVERITY: Record<Insight['severity'], { icon: React.ElementType; tile: string; label: string }> = {
   ALERT: { icon: AlertTriangle, tile: 'bg-error-100 text-error-600 dark:bg-error-400/15 dark:text-error-300', label: 'Needs attention' },
@@ -29,7 +30,7 @@ const SEVERITY: Record<Insight['severity'], { icon: React.ElementType; tile: str
 const NetWorthChart: React.FC<{ series: { date: string; value: number }[] }> = ({ series }) => {
   const [hidden] = usePrivacy();
   if (series.length < 2) {
-    return <p className="text-[12px] text-neutral-500 dark:text-neutral-400 mt-4">Your net-worth history starts today. Open Finora now and then to grow this chart.</p>;
+    return <p className="text-[12px] text-neutral-500 dark:text-neutral-400 mt-4">Your net worth over time will show here.</p>;
   }
   return (
     <div className="h-24 -mx-5 -mb-5 mt-3">
@@ -57,12 +58,13 @@ export const HomePage: React.FC = () => {
   const positions = usePositions();
   const navigate = useNavigate();
   const { ownerId } = useOwner();
+  const synced = !!useCloud().connection;
 
   const nw = useMemo(() => netWorth(data, ownerId ?? undefined, positions), [data, ownerId, positions]);
   const series = useMemo(() => snapshotSeries(data, 180), [data]);
   const sts = useMemo(() => safeToSpend(data), [data]);
   const next = useMemo(() => upcoming(data, 7), [data]);
-  const tips = useMemo(() => insights(data, positions, today(), { exportReminderDays: isNative() ? 30 : 7 }).slice(0, 4), [data, positions]);
+  const tips = useMemo(() => insights(data, positions, { synced }).slice(0, 4), [data, positions, synced]);
   const self = live(data.owners).find(o => o.relation === 'SELF');
   const hour = new Date().getHours();
   const greeting = hour >= 5 && hour < 12 ? 'Good morning' : hour >= 12 && hour < 17 ? 'Good afternoon' : 'Good evening';
@@ -84,7 +86,9 @@ export const HomePage: React.FC = () => {
         <IconButton label="Settings" onClick={() => navigate('/settings')}><SettingsIcon size={19} /></IconButton>
       </>}
     >
+      <DataStatus onClick={() => navigate('/privacy')} />
       <OwnerChips />
+      {empty && <SetupGuide />}
 
       <HeroCard>
         <div className="flex items-center justify-between">
@@ -113,6 +117,7 @@ export const HomePage: React.FC = () => {
       </HeroCard>
 
       <QuickAdd />
+      {!empty && <SetupGuide />}
 
       <Panel className="p-5 animate-rise" onClick={() => navigate('/plan')}>
         <div className="flex items-start justify-between">
@@ -179,14 +184,9 @@ export const HomePage: React.FC = () => {
         )}
       </Section>
 
-      {empty && (
-        <Panel className="p-5 animate-rise">
-          <div className="text-[10.5px] font-semibold uppercase tracking-[0.2em] text-primary-600">Start here</div>
-          <div className="font-display text-xl font-extrabold mt-1">Load everything in a minute</div>
-          <p className="text-sm text-neutral-500 dark:text-neutral-400 mt-1.5 leading-relaxed">Import your CAMS or KFintech statement and every mutual fund arrives with its full history, returns and tax lots.</p>
-          <Button className="mt-4" iconLeft={<FileUp size={18} />} onClick={() => navigate('/invest/import')}>Import a statement</Button>
-        </Panel>
-      )}
+      <List>
+        <Row icon={<LayoutGrid size={18} />} title="Everything Finora can do" subtitle="Every feature, one tap away" onClick={() => navigate('/features')} chevron />
+      </List>
     </Screen>
   );
 };

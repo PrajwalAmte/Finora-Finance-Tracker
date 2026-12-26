@@ -4,7 +4,7 @@ import { live } from './records';
 import { xirr, type CashFlow } from './xirr';
 import type { AssetType, Holding, Txn, VaultData } from './types';
 
-export interface Lot {
+interface Lot {
   txnId: string;
   date: ISODate;
   units: Decimal;
@@ -143,7 +143,7 @@ export function computePositions(data: Pick<VaultData, 'holdings' | 'txns'>, asO
   return live(data.holdings).map(h => computePosition(h, byHolding.get(h.id) ?? [], asOf));
 }
 
-export interface PortfolioSummary {
+interface PortfolioSummary {
   value: Decimal;
   invested: Decimal;
   unrealized: Decimal;
