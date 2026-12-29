@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import type React from 'react';
+import { useState } from 'react';
 import { AlertTriangle, Check, Cloud, CloudOff, Loader2, RefreshCw, ShieldCheck } from 'lucide-react';
 import { Button } from './Button';
 import { IconButton, List, Panel, Row, Sheet } from './kit';
@@ -85,7 +86,6 @@ export const CloudSyncSection: React.FC = () => {
   );
 };
 
-/** Small status mark for the header and the settings card. */
 export const SyncBadge: React.FC<{ onClick?: () => void }> = ({ onClick }) => {
   const cloud = useCloud();
   if (!cloud.connection) return null;

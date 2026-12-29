@@ -43,6 +43,7 @@ class VaultSession {
   private saving: Promise<void> = Promise.resolve();
   onSaveError: (e: unknown) => void = () => {};
 
+  /** Throws when storage cannot be read: offering a new vault then would replace the one already there. */
   async hasVault(): Promise<boolean> {
     return files.exists(KEYRING);
   }
@@ -105,10 +106,8 @@ class VaultSession {
     return this.useKey(await unlockWithRecovery(await this.loadKeyring(), code));
   }
 
-  // ── Face ID / fingerprint (a passkey) ───────────────────────────────────
-
   async hasPasskey(): Promise<boolean> {
-    return files.exists(PASSKEY);
+    return (await files.readText(PASSKEY)) !== null;
   }
 
   /** Create a passkey and keep a copy of the data key that only it can open. */
@@ -171,8 +170,14 @@ class VaultSession {
     }
     const data = this.pending;
     this.pending = null;
-    if (data) this.saving = this.saving.then(() => this.writeNow(data));
-    await this.saving;
+    if (data) this.saving = this.saving.catch(() => {}).then(() => this.writeNow(data));
+    try {
+      await this.saving;
+    } catch (e) {
+      // Keep what could not be stored, so the next save tries again.
+      this.pending ??= data;
+      throw e;
+    }
   }
 
   private async writeNow(data: VaultData): Promise<void> {
@@ -189,11 +194,12 @@ class VaultSession {
 
   async lock(): Promise<void> {
     await this.flush().catch(this.onSaveError);
+    this.pending = null;
+    this.saving = Promise.resolve();
     this.key = null;
     this.rawKey = null;
   }
 
-  /** Encrypted export for the share sheet. */
   async exportFile(data: VaultData, passphrase: string): Promise<Bytes> {
     return encryptExport(JSON.stringify({ ...data, meta: { ...data.meta }, exportedAt: nowStamp() }), passphrase);
   }
@@ -204,8 +210,6 @@ class VaultSession {
     const parsed = JSON.parse(json) as unknown;
     return { data: format === 'v2' ? normalize(parsed, deviceId) : toCurrent(parsed, deviceId), format };
   }
-
-  // ── Cloud vault support ─────────────────────────────────────────────────
 
   /** Identifies the current passphrase and recovery code, without giving either away. */
   async keysId(): Promise<string> {
@@ -266,7 +270,6 @@ class VaultSession {
     await files.write(DEVICE_SECRETS, await encryptVault(this.key, JSON.stringify(value)));
   }
 
-  /** Erase everything Finora stored on this device. */
   async erase(): Promise<void> {
     if (this.saveTimer) clearTimeout(this.saveTimer);
     this.pending = null;

@@ -1,8 +1,9 @@
 /// <reference types="vitest/config" />
+import type { IncomingMessage, ServerResponse } from 'node:http';
 import { defineConfig, type Plugin, type PreviewServer, type ViteDevServer } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
-import { routeApi } from './api/_lib/router';
+import { routeApi } from './api/_lib/router.ts';
 
 /**
  * Serves the same /api routes that Vercel runs in production (prices, Google token exchange), so
@@ -10,8 +11,7 @@ import { routeApi } from './api/_lib/router';
  */
 function localApi(): Plugin {
   const mount = (server: ViteDevServer | PreviewServer) => {
-    server.middlewares.use(async (req, res, next) => {
-      if (!req.url?.startsWith('/api/')) return next();
+    const answer = async (req: IncomingMessage, res: ServerResponse) => {
       const headers = new Headers();
       for (const [k, v] of Object.entries(req.headers)) if (typeof v === 'string') headers.set(k, v);
       const chunks: Buffer[] = [];
@@ -20,6 +20,10 @@ function localApi(): Plugin {
       res.statusCode = response.status;
       response.headers.forEach((v, k) => res.setHeader(k, v));
       res.end(Buffer.from(await response.arrayBuffer()));
+    };
+    server.middlewares.use((req, res, next) => {
+      if (req.url?.startsWith('/api/')) answer(req, res).catch(next);
+      else next();
     });
   };
   return { name: 'finora-local-api', configureServer: mount, configurePreviewServer: mount };
@@ -53,7 +57,8 @@ export default defineConfig({
       },
       workbox: {
         // Precache everything, including pdf.js and SheetJS, so imports work offline.
-        globPatterns: ['**/*.{js,mjs,css,html,png,svg,webmanifest}'],
+        // Of the fonts, only the two alphabets Finora uses: latin-ext has the ₹ sign.
+        globPatterns: ['**/*.{js,mjs,css,html,png,svg,webmanifest}', '**/*-{latin,latin-ext}-wght-normal-*.woff2'],
         maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
         navigateFallback: 'index.html',
         // Real pages and API routes must reach the network, not the app shell.
@@ -66,15 +71,13 @@ export default defineConfig({
   ],
   // Shown in Settings, because an installed app can keep running an older build.
   define: { __BUILD_ID__: JSON.stringify(new Date().toISOString().slice(0, 16).replace('T', ' ') + ' UTC') },
-  optimizeDeps: {
-    exclude: ['lucide-react'],
-  },
   build: {
     target: 'es2022',
     chunkSizeWarningLimit: 1500,
   },
   test: {
     environment: 'node',
+    env: { TZ: 'Asia/Kolkata' },
     include: ['src/**/*.test.ts', 'api/**/*.test.ts', 'tools/**/*.test.ts'],
   },
 });

@@ -1,5 +1,5 @@
 import {
-  CalendarClock, Cloud, EyeOff, FileSpreadsheet, FileUp, HardDriveDownload, HeartHandshake, Landmark, LineChart,
+  ArrowLeftRight, CalendarClock, Cloud, EyeOff, FileSpreadsheet, FileUp, HardDriveDownload, HeartHandshake, Landmark, LineChart, PiggyBank,
   Receipt, Repeat, Scale, Scissors, Sparkles, Target, Users, Wallet,
 } from 'lucide-react';
 import { providers } from '../cloud/providers';
@@ -42,9 +42,19 @@ const FEATURES: Feature[] = [
     route: '/invest', words: 'xirr profit gain portfolio nav price',
   },
   {
+    id: 'months', group: 'Investments', icon: ArrowLeftRight, title: 'Compare two months',
+    body: 'What moved your net worth this month and last month.',
+    route: '/', words: 'net worth change difference last month this month history growth',
+  },
+  {
     id: 'sips', group: 'Investments', icon: Repeat, title: 'Track SIPs',
     body: 'Each installment is added to its fund on its date.',
     route: '/invest?open=sip', words: 'systematic investment monthly',
+  },
+  {
+    id: 'deposits', group: 'Investments', icon: PiggyBank, title: 'Track FD, RD, EPF and PPF',
+    body: 'Add the amount and rate. Finora works out the value every day.',
+    route: '/invest?open=deposit', words: 'fixed recurring deposit provident fund interest maturity bank post office pf',
   },
   {
     id: 'gains', group: 'Tax', icon: Receipt, title: 'Estimate capital gains tax',

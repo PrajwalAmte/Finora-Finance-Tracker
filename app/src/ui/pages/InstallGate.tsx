@@ -1,4 +1,4 @@
-import React from 'react';
+import type React from 'react';
 import { PlusSquare, Share, ShieldCheck } from 'lucide-react';
 import { Button } from '../components/Button';
 import { deviceWord } from '../../platform/device';

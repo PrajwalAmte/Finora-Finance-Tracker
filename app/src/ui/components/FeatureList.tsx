@@ -1,4 +1,4 @@
-import React from 'react';
+import type React from 'react';
 import { ChevronRight } from 'lucide-react';
 import { FEATURE_GROUPS, type Feature } from '../features';
 import { cx } from '../format';

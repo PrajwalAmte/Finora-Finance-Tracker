@@ -38,18 +38,14 @@ function installmentTxn(sip: Sip, holding: Holding, date: ISODate, nav = holding
 interface SipCatchUp {
   sip: Sip;
   txns: Txn[];
-  /** Installments that fell due but could not be recorded (no linked fund or no NAV yet). */
-  pending: ISODate[];
 }
 
 export function catchUpSip(sip: Sip, holding: Holding | undefined, existing: Txn[], asOf: ISODate = today()): SipCatchUp {
   const due = dueInstallments(sip, asOf);
-  if (due.length === 0) return { sip, txns: [], pending: [] };
-  if (!sip.autoRecord || !holding) return { sip, txns: [], pending: due };
+  if (due.length === 0 || !sip.autoRecord || !holding) return { sip, txns: [] };
 
   const taken = new Set(live(existing).filter(t => t.sipId === sip.id).map(t => t.date));
   const txns: Txn[] = [];
-  const pending: ISODate[] = [];
   let last = sip.lastInstallment;
   for (const date of due) {
     if (taken.has(date)) {
@@ -57,14 +53,11 @@ export function catchUpSip(sip: Sip, holding: Holding | undefined, existing: Txn
       continue;
     }
     const txn = installmentTxn(sip, holding, date);
-    if (!txn) {
-      pending.push(date);
-      continue;
-    }
+    if (!txn) continue;
     txns.push(txn);
     last = date;
   }
-  return { sip: last !== sip.lastInstallment ? { ...sip, lastInstallment: last } : sip, txns, pending };
+  return { sip: last !== sip.lastInstallment ? { ...sip, lastInstallment: last } : sip, txns };
 }
 
 export function sipInvested(sip: Sip, txns: Txn[]): number {

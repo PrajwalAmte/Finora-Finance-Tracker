@@ -27,3 +27,7 @@ logs
 .vscode/
 *.sw?
 .claude
+
+# Functional test output
+app/test-results/
+app/playwright-report/

@@ -2,7 +2,6 @@ import { emptyVault } from '../vault/schema';
 import { create } from './records';
 import type { Holding, Txn, VaultData } from './types';
 
-/** Shared builders for domain tests. */
 export function vault(overrides: Partial<VaultData> = {}): VaultData {
   return { ...emptyVault('test-device'), ...overrides };
 }

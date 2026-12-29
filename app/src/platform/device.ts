@@ -24,8 +24,6 @@ export function onAppState(handler: (active: boolean) => void): () => void {
   return () => document.removeEventListener('visibilitychange', listener);
 }
 
-// ── Storage ──────────────────────────────────────────────────────────────────
-
 /** Ask the browser not to clear the vault when the device runs low on space. */
 export async function requestPersistentStorage(): Promise<void> {
   try {
@@ -42,8 +40,6 @@ export async function storageStatus(): Promise<{ persisted: boolean; usage?: num
   ]);
   return { persisted, usage: estimate?.usage };
 }
-
-// ── Files in and out ─────────────────────────────────────────────────────────
 
 interface PickedFile {
   name: string;
@@ -81,15 +77,11 @@ export function pickFile(types: string[]): Promise<PickedFile | null> {
       input.remove();
       if (openPicker === input) openPicker = null;
     };
-    input.addEventListener('change', async () => {
+    input.addEventListener('change', () => {
       const file = input.files?.[0];
       finish();
       if (!file) return resolve(null);
-      try {
-        resolve({ name: file.name, mimeType: file.type, bytes: new Uint8Array(await file.arrayBuffer()) });
-      } catch (e) {
-        reject(e);
-      }
+      file.arrayBuffer().then(buffer => resolve({ name: file.name, mimeType: file.type, bytes: new Uint8Array(buffer) }), reject);
     }, { once: true });
     input.addEventListener('cancel', () => { finish(); resolve(null); }, { once: true });
     input.click();

@@ -89,7 +89,6 @@ interface Bucket {
 export interface TaxReport {
   fy: string;
   rows: GainRow[];
-  buckets: Bucket[];
   shortTermGain: Decimal;
   longTermGain: Decimal;
   exemption: number;
@@ -165,7 +164,6 @@ export function taxReport(positions: Position[], fy: string, slabRatePct: DecInp
   return {
     fy,
     rows,
-    buckets,
     shortTermGain: rows.filter(r => r.term === 'SHORT').reduce((s, r) => s.plus(r.gain), ZERO),
     longTermGain: rows.filter(r => r.term === 'LONG').reduce((s, r) => s.plus(r.gain), ZERO),
     exemption,

@@ -32,20 +32,4 @@ export function price(value: DecInput): Dec {
   return dec(value, 4);
 }
 
-export function sum(values: DecInput[]): Decimal {
-  return values.reduce<Decimal>((acc, v) => acc.plus(D(v)), ZERO);
-}
-
-export function num(value: DecInput): number {
-  return D(value).toNumber();
-}
-
-export function max(a: DecInput, b: DecInput): Decimal {
-  return Decimal.max(D(a), D(b));
-}
-
-export function min(a: DecInput, b: DecInput): Decimal {
-  return Decimal.min(D(a), D(b));
-}
-
 export { Decimal };

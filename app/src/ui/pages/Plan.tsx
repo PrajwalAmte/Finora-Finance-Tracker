@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Plus, Target } from 'lucide-react';
 import { GoalSheet } from '../components/GoalSheet';
 import { AmountField, HeroCard, List, Money, Panel, PrivacyToggle, Row, Screen, Section, Segmented, Stat } from '../components/kit';
@@ -11,6 +11,7 @@ import { goalProgress } from '../../domain/planner/goals';
 import type { EntryKind, Goal, Recurring } from '../../domain/types';
 import { setSettings } from '../actions';
 import { cx, day } from '../format';
+import { CALENDAR_LABEL } from '../labels';
 import { calendarVisual, categoryVisual, rowIcon } from '../visuals';
 import { useOpenParam } from '../openParam';
 
@@ -62,7 +63,7 @@ export default function PlanPage() {
         ) : (
           <List>
             {items.map(i => (
-              <Row key={`${i.kind}-${i.refId}-${i.date}`} {...rowIcon(calendarVisual(i.kind))} title={i.title} subtitle={`${day(i.date, 'EEE dd MMM')} · ${{ EMI: 'EMI', SIP: 'SIP', BILL: 'Bill', INCOME: 'Income' }[i.kind]}`}
+              <Row key={`${i.kind}-${i.refId}-${i.date}`} {...rowIcon(calendarVisual(i.kind))} title={i.title} subtitle={`${day(i.date, 'EEE dd MMM')} · ${CALENDAR_LABEL[i.kind]}`}
                 trailing={<Money value={i.outflow ? i.amount.neg() : i.amount} className={i.outflow ? '' : 'text-success-600'} />} />
             ))}
           </List>

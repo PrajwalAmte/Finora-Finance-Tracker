@@ -1,4 +1,5 @@
-import React, { useMemo, useState } from 'react';
+import type React from 'react';
+import { useMemo, useState } from 'react';
 import { ArrowUp, Sparkles } from 'lucide-react';
 import { parseQuickAdd } from '../../capture/quickAdd';
 import { create } from '../../domain/records';

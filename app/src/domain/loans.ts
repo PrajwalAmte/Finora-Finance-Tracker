@@ -8,8 +8,7 @@ import type { Compounding, InterestType, Loan, LoanEvent } from './types';
  *
  * SIMPLE and MONTHLY compounding both charge annualRate/12 on the outstanding balance each month.
  * QUARTERLY and YEARLY convert the periodic rate to its monthly equivalent, (1 + r/n)^(n/12) − 1,
- * so that a year of monthly charges equals the bank's stated compounding. (The old server divided
- * the quarterly rate by nothing, charging about 3× the interest, and treated yearly as simple.)
+ * so that a year of monthly charges equals the bank's stated compounding.
  */
 export function monthlyRate(annualRatePct: DecInput, interestType: InterestType, compounding: Compounding): Decimal {
   const annual = D(annualRatePct).div(100);
@@ -22,7 +21,6 @@ function loanRate(loan: Pick<Loan, 'annualRate' | 'interestType' | 'compounding'
   return monthlyRate(loan.annualRate, loan.interestType, loan.compounding);
 }
 
-/** Standard reducing-balance EMI. */
 export function emiFor(principal: DecInput, monthly: Decimal, months: number): Decimal {
   const p = D(principal);
   if (months <= 0) return p;
@@ -62,10 +60,9 @@ export function schedule(balance: DecInput, monthly: Decimal, emi: DecInput, fir
   return rows;
 }
 
-export function totals(rows: ScheduleRow[]): { interest: Decimal; paid: Decimal; months: number } {
+export function totals(rows: ScheduleRow[]): { interest: Decimal; months: number } {
   return {
     interest: rows.reduce((s, r) => s.plus(r.interest), ZERO),
-    paid: rows.reduce((s, r) => s.plus(r.emi), ZERO),
     months: rows.length,
   };
 }
@@ -150,7 +147,6 @@ export function catchUpLoan(loan: Loan, asOf: ISODate = today()): { loan: Loan; 
 
 export type PrepayMode = 'REDUCE_TENURE' | 'REDUCE_EMI';
 
-/** Apply a part-prepayment to the loan, recalculating EMI when asked. */
 export function applyPrepayment(loan: Loan, amount: DecInput, date: ISODate, mode: PrepayMode): { loan: Loan; event: LoanEvent } {
   let caughtUp = catchUpLoan(loan, date).loan;
   // During a moratorium interest keeps building, so the payment comes off the grown balance.
@@ -170,8 +166,8 @@ export function applyPrepayment(loan: Loan, amount: DecInput, date: ISODate, mod
 }
 
 interface PrepayComparison {
-  baseline: { months: number; interest: Decimal; endDate?: ISODate };
-  prepay: { months: number; interest: Decimal; endDate?: ISODate; emi: Decimal };
+  baseline: { interest: Decimal; endDate?: ISODate };
+  prepay: { interest: Decimal; emi: Decimal };
   interestSaved: Decimal;
   monthsSaved: number;
   /** Wealth at the original loan end if you prepay, then invest the freed-up EMIs (or EMI savings). */
@@ -247,8 +243,8 @@ export function comparePrepayVsInvest(
 
   const delta = at.investNet - at.prepayNet;
   return {
-    baseline: { months: baseT.months, interest: baseT.interest, endDate: base[base.length - 1]?.date },
-    prepay: { months: preT.months, interest: preT.interest, endDate: pre[pre.length - 1]?.date, emi: newEmi },
+    baseline: { interest: baseT.interest, endDate: base[base.length - 1]?.date },
+    prepay: { interest: preT.interest, emi: newEmi },
     interestSaved: baseT.interest.minus(preT.interest),
     monthsSaved: baseT.months - preT.months,
     prepayWealth: new Decimal(at.prepayNet).toDecimalPlaces(0),
@@ -258,7 +254,6 @@ export function comparePrepayVsInvest(
   };
 }
 
-/** Build a new loan record from what the user knows: principal, rate, tenure, optionally a known EMI. */
 export function newLoanFields(input: {
   principal: DecInput; annualRate: DecInput; tenureMonths: number; startDate: ISODate;
   interestType: InterestType; compounding: Compounding; emi?: DecInput; emiDay?: number; firstEmiDate?: ISODate;

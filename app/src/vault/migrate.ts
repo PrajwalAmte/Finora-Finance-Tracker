@@ -54,7 +54,6 @@ export function migrateV1(raw: unknown, deviceId: string): VaultData {
       currentPrice: inv.currentPrice ? price(inv.currentPrice) : undefined,
       priceDate: inv.lastUpdated ? day(inv.lastUpdated, fallbackDate) : undefined,
       importSource: inv.importSource || 'WEB_V1',
-      notes: 'Imported from the old app with an average-price opening balance.',
     });
     holdings.push(h);
     if (inv.id !== undefined) holdingByOldId.set(inv.id, h);
@@ -131,7 +130,6 @@ export function migrateV1(raw: unknown, deviceId: string): VaultData {
   };
 }
 
-/** Accept any supported file content and return current-schema data. */
 export function toCurrent(raw: unknown, deviceId: string): VaultData {
   return isV2(raw) ? normalize(raw, deviceId) : migrateV1(raw, deviceId);
 }

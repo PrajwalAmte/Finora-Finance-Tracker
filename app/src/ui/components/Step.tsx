@@ -1,9 +1,8 @@
-import React from 'react';
+import type React from 'react';
 import { TextField } from './kit';
 import { cx } from '../format';
 import { strength } from '../labels';
 
-/** The full-page steps shown before the app itself: setting up, restoring, choosing a passphrase. */
 export const Shell: React.FC<{ children: React.ReactNode }> = ({ children }) => (
   <div className="min-h-full flex flex-col px-6 max-w-md mx-auto animate-rise" style={{ paddingTop: 'calc(env(safe-area-inset-top) + 32px)', paddingBottom: 'calc(env(safe-area-inset-bottom) + 24px)' }}>
     {children}

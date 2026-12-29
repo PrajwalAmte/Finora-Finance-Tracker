@@ -27,10 +27,19 @@ describe('catchUp', () => {
     expect(second.data.txns).toHaveLength(4);
   });
 
-  it('reports SIPs it could not record', () => {
-    const s = sip({ autoRecord: false });
-    const r = catchUp(vault({ sips: [s] }), '2026-08-10');
-    expect(r.report.pendingSips[0].dates).toEqual(['2026-07-05', '2026-08-05']);
+  it('waits with a SIP it has no NAV for, and leaves one alone that the person records themselves', () => {
+    const unpriced = holding();
+    const priced = holding({ currentPrice: '50' });
+    const sips = [sip({ holdingId: unpriced.id }), sip({ holdingId: priced.id, autoRecord: false })];
+    const r = catchUp(vault({ holdings: [unpriced, priced], sips }), '2026-08-10');
+    expect(r.data.txns).toEqual([]);
+    expect(r.data.sips.map(s => s.lastInstallment)).toEqual([undefined, undefined]);
+  });
+
+  it('starts a monthly bill on the local day it was added, also just after midnight', () => {
+    const rent = { ...create<Recurring>({ name: 'Rent', kind: 'EXPENSE', amount: '20000', dayOfMonth: 4, category: 'Rent', active: true }), createdAt: '2026-12-04T19:30:00.000Z' };
+    const r = catchUp(vault({ recurring: [rent] }), '2027-01-10');
+    expect(r.data.entries.map(e => e.date)).toEqual(['2027-01-04']);
   });
 
   it('takes one snapshot per day', () => {
@@ -76,7 +85,6 @@ describe('goals', () => {
     const data = vault({ holdings: [h], sips: [s], txns: [buy(h.id, '2025-01-01', '1000', '100')] });
     const goal = create<Goal>({ name: 'House', targetAmount: '5000000', targetDate: '2031-10-29', inflationPct: '6', expectedReturnPct: '12', holdingIds: [h.id], sipIds: [s.id] });
     const g = goalProgress(goal, computePositions(data, '2026-10-29'), [s], '2026-10-29');
-    expect(g.months).toBe(60);
     expect(g.futureTarget.toNumber()).toBeCloseTo(5000000 * Math.pow(1.06, 5), -2);
     expect(g.onTrack).toBe(false);
     expect(g.extraMonthly.toNumber()).toBeGreaterThan(0);

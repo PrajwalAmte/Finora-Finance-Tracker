@@ -51,7 +51,7 @@ describe('export files', () => {
   });
 
   it('opens files written by the first version (salt‖iv‖ciphertext, PBKDF2-310k)', async () => {
-    // Same steps as the old local-vault-crypto.ts encryptVault.
+    // How the first version of Finora encrypted a vault.
     const salt = crypto.getRandomValues(new Uint8Array(16));
     const iv = crypto.getRandomValues(new Uint8Array(12));
     const material = await crypto.subtle.importKey('raw', new TextEncoder().encode('legacy'), 'PBKDF2', false, ['deriveKey']);

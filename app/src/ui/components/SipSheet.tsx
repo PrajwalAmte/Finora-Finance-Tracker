@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from 'react';
+import type React from 'react';
+import { useEffect, useState } from 'react';
 import { Trash2 } from 'lucide-react';
 import { Button } from './Button';
 import { AmountField, DateField, SelectField, Sheet, TextField, Toggle } from './kit';
@@ -8,6 +9,7 @@ import { create, live, touch } from '../../domain/records';
 import type { Sip, SipStatus } from '../../domain/types';
 import { useData, useStore } from '../vault';
 import { removeWithUndo } from '../actions';
+import { nameWithBroker } from '../labels';
 import { toast } from '../toast';
 import { SELF_OWNER_ID } from '../../vault/schema';
 
@@ -66,7 +68,7 @@ export const SipSheet: React.FC<{ open: boolean; onClose: () => void; sip?: Sip 
         </div>
       }
     >
-      <SelectField label="Invests into" value={hid} onChange={v => { setHid(v); const h = funds.find(f => f.id === v); if (h && !name) setName(h.name); }} options={[{ value: '', label: 'Not linked yet' }, ...funds.map(f => ({ value: f.id, label: f.name }))]} hint="Link the fund so installments update your holding and returns." />
+      <SelectField label="Invests into" value={hid} onChange={v => { setHid(v); const h = funds.find(f => f.id === v); if (h && !name) setName(h.name); }} options={[{ value: '', label: 'Not linked yet' }, ...funds.map(f => ({ value: f.id, label: nameWithBroker(f) }))]} hint="Link the fund so installments update your holding and returns." />
       <TextField label="Name" value={name} onChange={setName} />
       <div className="grid grid-cols-2 gap-3">
         <AmountField label="Monthly amount" value={amount} onChange={setAmount} />

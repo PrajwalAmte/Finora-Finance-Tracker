@@ -1,4 +1,5 @@
-import React, { createContext, useContext, useEffect, useId, useRef, useState } from 'react';
+import type React from 'react';
+import { createContext, useContext, useEffect, useId, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ChevronLeft, ChevronRight, Eye, EyeOff, X } from 'lucide-react';
 import { twMerge } from 'tailwind-merge';
@@ -7,15 +8,12 @@ import { cx, inr, inrShort } from '../format';
 import { useData, useStore } from '../vault';
 import { patchSettings as touchSettings } from '../actions';
 
-// ── Privacy mode ────────────────────────────────────────────────────────────
-
 export function usePrivacy(): [boolean, () => void] {
   const data = useData();
   const store = useStore();
   return [data.settings.privacyMode, () => store.update(d => ({ ...d, settings: touchSettings(d.settings, { privacyMode: !d.settings.privacyMode }) }))];
 }
 
-/** Counts from the previous value to the new one, so totals feel alive when they change. */
 function useCountUp(target: number, enabled: boolean): number {
   const [value, setValue] = useState(target);
   const from = useRef(target);
@@ -52,6 +50,12 @@ export const Money: React.FC<{ value: DecInput; short?: boolean; paise?: boolean
   return <span className={cx('num', className)}>{signed && v.gt(0) ? '+' : ''}{text}</span>;
 };
 
+/** For amounts inside a sentence, where Money cannot be used. */
+export function useMask(): (text: string) => string {
+  const [hidden] = usePrivacy();
+  return text => (hidden ? text.replace(/₹[\d,]*\d(\.\d+)?(Cr|L|K)?/g, '₹ ••••') : text);
+}
+
 export const PrivacyToggle: React.FC = () => {
   const [hidden, toggle] = usePrivacy();
   return (
@@ -60,8 +64,6 @@ export const PrivacyToggle: React.FC = () => {
     </IconButton>
   );
 };
-
-// ── Layout ──────────────────────────────────────────────────────────────────
 
 export const IconButton: React.FC<{ label: string; onClick?: () => void; children: React.ReactNode; className?: string }> = ({ label, onClick, children, className }) => (
   <button
@@ -136,14 +138,12 @@ export const Panel: React.FC<{ children: React.ReactNode; className?: string; on
   </div>
 );
 
-/** The card for headline numbers: a plain card with more padding. */
 export const HeroCard: React.FC<{ children: React.ReactNode; className?: string; onClick?: () => void }> = ({ children, className, onClick }) => (
   <div onClick={onClick} className={cx('surface rounded-[28px] p-5 animate-rise', onClick && 'cursor-pointer pressable', className)}>
     {children}
   </div>
 );
 
-/** Tappable list row: icon, title/subtitle, trailing value. */
 export const Row: React.FC<{
   icon?: React.ReactNode; title: React.ReactNode; subtitle?: React.ReactNode; trailing?: React.ReactNode; trailingSub?: React.ReactNode;
   onClick?: () => void; chevron?: boolean; className?: string; iconClassName?: string;
@@ -234,8 +234,6 @@ export const Toggle: React.FC<{ checked: boolean; onChange: (v: boolean) => void
   </button>
 );
 
-// ── Bottom sheet (forms) ────────────────────────────────────────────────────
-
 const SheetDepth = createContext(0);
 
 export const Sheet: React.FC<{ open: boolean; onClose: () => void; title: string; children: React.ReactNode; footer?: React.ReactNode }> = ({ open, onClose, title, children, footer }) => {
@@ -268,8 +266,6 @@ export const Sheet: React.FC<{ open: boolean; onClose: () => void; title: string
   );
 };
 
-// ── Form fields ─────────────────────────────────────────────────────────────
-
 const fieldClass = cx(
   'block w-full h-[52px] px-4 rounded-2xl text-[16px] transition-shadow',
   'bg-neutral-100/80 ring-1 ring-inset ring-transparent placeholder:text-neutral-400',
@@ -294,7 +290,6 @@ export const TextField: React.FC<{ label: string; value: string; onChange: (v: s
   </Field>
 );
 
-/** Amount input with the decimal keypad on phones. */
 export const AmountField: React.FC<{ label: string; value: string; onChange: (v: string) => void; hint?: string; autoFocus?: boolean; prefix?: string }> = ({ label, value, onChange, hint, autoFocus, prefix = '₹' }) => (
   <Field label={label} hint={hint}>
     {id => (

@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from 'react';
+import type React from 'react';
+import { useEffect, useState } from 'react';
 import { ChevronRight, Lock, UserX } from 'lucide-react';
 import { providerLabel } from '../../cloud/providers';
 import { deviceWord } from '../../platform/device';
@@ -9,7 +10,6 @@ import { cx } from '../format';
 import { useVault } from '../vault';
 import { List, Panel, Section } from './kit';
 
-/** What stays on the device and what is never asked for. */
 export const DataMap: React.FC = () => {
   const device = deviceWord();
   const rows = [
@@ -31,14 +31,12 @@ export const DataMap: React.FC = () => {
   );
 };
 
-/** Said next to a "Choose file" button, where the worry is. */
 export const ReadHere: React.FC = () => (
   <p className="flex items-center justify-center gap-1.5 text-[12.5px] text-neutral-500 dark:text-neutral-400">
     <Lock size={13} className="shrink-0 text-success-600 dark:text-success-400" /> Opened on this {deviceWord()}. The file is not uploaded.
   </p>
 );
 
-/** One line on Home saying where the data is right now. */
 export const DataStatus: React.FC<{ onClick: () => void }> = ({ onClick }) => {
   const { connection } = useCloud();
   const { demo } = useVault();
@@ -107,7 +105,6 @@ const Points: React.FC<{ items: string[] }> = ({ items }) => (
   </Panel>
 );
 
-/** Everything about where data goes, how to check it, and what it does not protect against. */
 export const PrivacyFacts: React.FC = () => {
   const { phase, demo } = useVault();
   const device = deviceWord();

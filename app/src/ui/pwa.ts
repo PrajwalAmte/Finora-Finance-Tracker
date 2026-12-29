@@ -15,10 +15,7 @@ export function registerPwa(): void {
       prompted = true;
       toast.sticky('A new version of Finora is ready', {
         label: 'Update',
-        onClick: async () => {
-          await session.flush().catch(() => {});
-          await update(true);
-        },
+        onClick: () => void session.flush().catch(() => {}).then(() => update(true)),
       });
     },
     onOfflineReady() {

@@ -51,7 +51,7 @@ function tool<S extends z.ZodRawShape>(name: string, description: string, shape:
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'YYYY-MM-DD');
 
 tool('finora_overview', 'Net worth, assets, liabilities, portfolio XIRR, allocation and this month\'s safe-to-spend. Start here.', {}, d => overview(d));
-tool('finora_holdings', 'Investments with units, cost, current value, gain and XIRR. Filter by owner (family member name) or type (STOCK, MUTUAL_FUND, ETF, BOND, GOLD…).',
+tool('finora_holdings', 'Investments with units, cost, current value, gain and XIRR. Filter by owner (family member name) or type (STOCK, MUTUAL_FUND, ETF, BOND, GOLD, FD for every kind of deposit…).',
   { owner: z.string().optional(), type: z.string().optional(), includeSold: z.boolean().optional() }, (d, a) => holdingsList(d, a));
 tool('finora_spending', 'Spending, income and SIP investing for one month, by category, with the five largest expenses.',
   { month: z.string().regex(/^\d{4}-\d{2}$/, 'YYYY-MM').optional() }, (d, a) => spending(d, a.month));
@@ -59,7 +59,7 @@ tool('finora_transactions', 'Search income and expense entries by date range, ca
   { from: date.optional(), to: date.optional(), category: z.string().optional(), kind: z.enum(['EXPENSE', 'INCOME']).optional(), search: z.string().optional(), limit: z.number().int().min(1).max(200).optional() },
   (d, a) => transactions(d, a));
 tool('finora_loans', 'Loans: outstanding, rate, EMI, months left, interest still to pay, and whether repayment has started (moratorium).', {}, d => loansList(d));
-tool('finora_upcoming', 'Money going out and coming in over the next N days (EMIs, SIPs, bills, salary).',
+tool('finora_upcoming', 'Money going out and coming in over the next N days (EMIs, SIPs, monthly deposits, bills, salary).',
   { days: z.number().int().min(1).max(120).optional() }, (d, a) => upcomingMoney(d, a.days ?? 30));
 tool('finora_sips', 'Active and paused SIPs.', {}, d => sipsList(d));
 tool('finora_goals', 'Goals with target amount and date.', {}, d => goalsList(d));

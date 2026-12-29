@@ -19,7 +19,7 @@ export function excelReport(data: VaultData, positions: Position[]): Uint8Array 
   };
 
   add('Holdings', positions.filter(p => p.units.gt(0)).map(p => ({
-    Owner: owners.get(p.holding.ownerId) ?? '', Name: p.holding.name, Type: p.holding.type, ISIN: p.holding.isin ?? '',
+    Owner: owners.get(p.holding.ownerId) ?? '', Name: p.holding.name, Type: p.holding.deposit?.kind ?? p.holding.type, ISIN: p.holding.isin ?? '',
     Folio: p.holding.folio ?? '', Units: n(p.units), 'Avg cost': n(p.avgCost), Price: n(p.price), Invested: n(p.invested),
     Value: n(p.value), 'Gain': n(p.unrealized), 'XIRR %': p.xirr === null ? '' : Math.round(p.xirr * 10000) / 100,
   })));
@@ -53,8 +53,8 @@ export function excelReport(data: VaultData, positions: Position[]): Uint8Array 
   return new Uint8Array(XLSX.write(wb, { type: 'array', bookType: 'xlsx' }) as ArrayBuffer);
 }
 
-const csvCell = (v: unknown) => {
-  const s = v === undefined || v === null ? '' : String(v);
+const csvCell = (v: string | number) => {
+  const s = String(v);
   return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 };
 
@@ -132,8 +132,8 @@ export async function emergencyPdf(data: VaultData, positions: Position[], passw
   y += 4;
   section('Investments', ['Owner', 'Holding', 'Folio / ISIN', 'Fund house / broker', 'Units', 'Value', 'Nominee'],
     positions.filter(p => p.units.gt(0)).map(p => [
-      owners.get(p.holding.ownerId) ?? '', p.holding.name, [p.holding.folio, p.holding.isin].filter(Boolean).join(' / '),
-      p.holding.amc ?? p.holding.broker ?? '', p.units.toDecimalPlaces(3).toString(), inr(p.value), p.holding.nominee ?? '',
+      owners.get(p.holding.ownerId) ?? '', p.holding.name + (p.holding.deposit?.maturityDate ? ` (matures ${formatDay(p.holding.deposit.maturityDate)})` : ''), [p.holding.folio, p.holding.isin].filter(Boolean).join(' / '),
+      p.holding.amc ?? p.holding.broker ?? '', p.holding.deposit ? '' : p.units.toDecimalPlaces(3).toString(), inr(p.value), p.holding.nominee ?? '',
     ]));
   section('Loans', ['Owner', 'Loan', 'Lender', 'Account', 'EMI', 'EMI day', 'Outstanding'],
     live(data.loans).filter(l => !l.closedAt).map(l => [owners.get(l.ownerId) ?? '', l.name, l.lender ?? '', l.accountRef ?? '', inr(l.emi), l.emiDay, inr(l.balance)]));

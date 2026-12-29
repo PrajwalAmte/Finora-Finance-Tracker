@@ -1,6 +1,8 @@
-import React, { useEffect, useState } from 'react';
+import type React from 'react';
+import { useEffect, useState } from 'react';
 import { Search } from 'lucide-react';
 import { Button } from './Button';
+import { DepositSheet } from './DepositSheet';
 import { AmountField, DateField, SelectField, Sheet, TextField } from './kit';
 import { D, dec, price, units as toUnits } from '../../domain/money';
 import { today } from '../../domain/dates';
@@ -16,17 +18,16 @@ import { SELF_OWNER_ID } from '../../vault/schema';
 
 const TYPES: { value: AssetType; label: string }[] = [
   { value: 'MUTUAL_FUND', label: 'Mutual fund' }, { value: 'STOCK', label: 'Stock' }, { value: 'ETF', label: 'ETF' },
-  { value: 'BOND', label: 'Bond' }, { value: 'GOLD', label: 'Gold / SGB' }, { value: 'FD', label: 'Fixed deposit' }, { value: 'OTHER', label: 'Other' },
+  { value: 'BOND', label: 'Bond' }, { value: 'GOLD', label: 'Gold / SGB' }, { value: 'FD', label: 'Deposit (FD, RD, EPF, PPF)' }, { value: 'OTHER', label: 'Other' },
 ];
 
 const TAX: { value: TaxClass; label: string }[] = [
   { value: 'EQUITY', label: 'Equity (stocks, equity funds)' }, { value: 'DEBT', label: 'Debt (debt funds, bonds)' }, { value: 'OTHER', label: 'Other (gold, international)' },
 ];
 
-const defaultTax = (t: AssetType): TaxClass => (t === 'BOND' || t === 'FD' ? 'DEBT' : t === 'GOLD' || t === 'OTHER' ? 'OTHER' : 'EQUITY');
+const defaultTax = (t: AssetType): TaxClass => (t === 'BOND' ? 'DEBT' : t === 'GOLD' || t === 'OTHER' ? 'OTHER' : 'EQUITY');
 
-/** Add a holding with its first purchase, or edit an existing holding's details. */
-export const HoldingSheet: React.FC<{ open: boolean; onClose: () => void; holding?: Holding }> = ({ open, onClose, holding }) => {
+export const HoldingSheet: React.FC<{ open: boolean; onClose: () => void; holding?: Holding; startWith?: AssetType }> = ({ open, onClose, holding, startWith = 'MUTUAL_FUND' }) => {
   const data = useData();
   const store = useStore();
   const [type, setType] = useState<AssetType>('MUTUAL_FUND');
@@ -49,7 +50,7 @@ export const HoldingSheet: React.FC<{ open: boolean; onClose: () => void; holdin
 
   useEffect(() => {
     if (!open) return;
-    setType(holding?.type ?? 'MUTUAL_FUND');
+    setType(holding?.type ?? startWith);
     setName(holding?.name ?? '');
     setSymbol(holding?.symbol ?? '');
     setTaxClass(holding?.taxClass ?? 'EQUITY');
@@ -59,7 +60,7 @@ export const HoldingSheet: React.FC<{ open: boolean; onClose: () => void; holdin
     setFmv(holding?.fmv2018 ?? '');
     setFolio(holding?.folio ?? '');
     setScheme(null); setQuery(''); setResults([]); setUnits(''); setPrice(''); setAmount(''); setDate(today());
-  }, [open, holding]);
+  }, [open, holding, startWith]);
 
   useEffect(() => {
     if (type !== 'MUTUAL_FUND' || query.trim().length < 3) { setResults([]); return; }
@@ -116,9 +117,12 @@ export const HoldingSheet: React.FC<{ open: boolean; onClose: () => void; holdin
     onClose();
   };
 
+  const typeField = <SelectField label="Type" value={type} onChange={v => { setType(v as AssetType); setTaxClass(defaultTax(v as AssetType)); }} options={TYPES} />;
+  if (type === 'FD') return <DepositSheet open={open} onClose={onClose} holding={holding} typeField={typeField} />;
+
   return (
     <Sheet open={open} onClose={onClose} title={holding ? 'Edit holding' : 'Add investment'} footer={<Button size="lg" fullWidth disabled={!valid} onClick={submit}>Save</Button>}>
-      <SelectField label="Type" value={type} onChange={v => { setType(v as AssetType); setTaxClass(defaultTax(v as AssetType)); }} options={TYPES} />
+      {typeField}
       {type === 'MUTUAL_FUND' && !holding && (
         <div>
           <TextField label="Find the fund" value={query} onChange={setQuery} placeholder="e.g. parag parikh flexi direct" hint={scheme ? `Selected: scheme ${scheme.code}, NAV ₹${scheme.nav} on ${scheme.date}` : 'Search uses AMFI’s daily NAV list (downloaded once a day).'} />

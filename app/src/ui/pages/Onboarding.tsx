@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import type React from 'react';
+import { useState } from 'react';
 import { Cloud, Copy, FileUp, KeyRound } from 'lucide-react';
 import { Button } from '../components/Button';
 import { List, Row, TextField } from '../components/kit';
@@ -19,7 +20,6 @@ import { stampDate } from '../../domain/dates';
 
 type Step = 'welcome' | 'install' | 'existing' | 'passphrase' | 'recovery' | 'import';
 
-/** Setting up a new device from the encrypted copy in Google Drive or Dropbox. */
 const CloudRestore: React.FC<{ onCreateNew: () => void }> = ({ onCreateNew }) => {
   const { open } = useVault();
   const cloud = useCloud();
@@ -53,7 +53,7 @@ const CloudRestore: React.FC<{ onCreateNew: () => void }> = ({ onCreateNew }) =>
         ) : r.file ? (
           <>
             <StepTitle eyebrow="Cloud sync" title="Found your vault" body={<>In {where}, last saved {day(stampDate(r.file.updatedAt))}. {mode === 'passphrase' ? 'Enter its passphrase' : 'Enter the 52-character recovery code you wrote down'} to open it on this {deviceWord()}.</>} />
-            <form className="mt-6 space-y-4" onSubmit={e => { e.preventDefault(); unlock(); }}>
+            <form className="mt-6 space-y-4" onSubmit={e => { e.preventDefault(); void unlock(); }}>
               <TextField
                 key={mode} label={mode === 'passphrase' ? 'Passphrase' : 'Recovery code'}
                 type={mode === 'passphrase' ? 'password' : 'text'}

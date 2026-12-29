@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from 'react';
+import type React from 'react';
+import { useEffect, useState } from 'react';
 import { Trash2 } from 'lucide-react';
 import { Button } from './Button';
 import { AmountField, DateField, Segmented, Sheet } from './kit';
@@ -12,7 +13,6 @@ import { qty } from '../format';
 import { toast } from '../toast';
 import { useStore } from '../vault';
 
-/** Record or edit a purchase, sale or dividend of one holding. */
 export const TxnSheet: React.FC<{ open: boolean; onClose: () => void; holdingId: string; txn?: Txn; kind?: TxnKind; maxUnits: string }> = ({ open, onClose, holdingId, txn, kind: initialKind, maxUnits }) => {
   const store = useStore();
   const [kind, setKind] = useState<TxnKind>('BUY');

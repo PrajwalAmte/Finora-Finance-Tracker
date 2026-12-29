@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from 'react';
+import type React from 'react';
+import { useEffect, useState } from 'react';
 import { Button } from './Button';
 import { SelectField, Sheet, TextField } from './kit';
 import { create, live, touch } from '../../domain/records';
@@ -10,7 +11,6 @@ import { useData, useStore } from '../vault';
 
 const RELATIONS: Owner['relation'][] = ['SPOUSE', 'PARENT', 'CHILD', 'OTHER'];
 
-/** Add or edit a family member. */
 export const OwnerSheet: React.FC<{ open: boolean; onClose: () => void; owner?: Owner }> = ({ open, onClose, owner }) => {
   const store = useStore();
   const data = useData();

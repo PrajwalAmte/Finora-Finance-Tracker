@@ -126,6 +126,7 @@ describe('syncOnce', () => {
     expect(res.kind).toBe('foreign');
     expect(me.data.entries.map(e => e.description)).toEqual(['mine']);
     // The user chose "Replace with this device's vault".
+    if (res.kind !== 'foreign') throw new Error('Expected another vault in the cloud');
     await replaceRemote(me.io, res.rev);
     expect((await syncOnce(me.io)).kind).toBe('synced');
   });

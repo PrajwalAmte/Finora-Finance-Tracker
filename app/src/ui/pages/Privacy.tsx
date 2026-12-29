@@ -1,4 +1,3 @@
-import React from 'react';
 import { Screen } from '../components/kit';
 import { PrivacyFacts } from '../components/Privacy';
 

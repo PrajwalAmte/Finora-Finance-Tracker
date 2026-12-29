@@ -64,7 +64,7 @@ export async function evaluatePasskey(credentialId: string, salt: string): Promi
         allowCredentials: [{ type: 'public-key', id: fromB64(credentialId) }],
         userVerification: 'required',
         timeout: 60_000,
-        extensions: { prf: { eval: { first: fromB64(salt) } } } as AuthenticationExtensionsClientInputs,
+        extensions: { prf: { eval: { first: fromB64(salt) } } },
       },
     })) as PublicKeyCredential | null;
   } catch (e) {
@@ -94,7 +94,7 @@ export async function registerPasskey(): Promise<{ credentialId: string; salt: s
         pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }],
         authenticatorSelection: { authenticatorAttachment: 'platform', residentKey: 'required', userVerification: 'required' },
         timeout: 60_000,
-        extensions: { prf: { eval: { first: fromB64(salt) } } } as AuthenticationExtensionsClientInputs,
+        extensions: { prf: { eval: { first: fromB64(salt) } } },
       },
     })) as PublicKeyCredential | null;
   } catch (e) {

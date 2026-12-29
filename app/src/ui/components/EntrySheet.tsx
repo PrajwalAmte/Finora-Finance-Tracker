@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from 'react';
+import type React from 'react';
+import { useEffect, useState } from 'react';
 import { Trash2 } from 'lucide-react';
 import { Button } from './Button';
 import { AmountField, DateField, SelectField, Segmented, Sheet, TextField } from './kit';

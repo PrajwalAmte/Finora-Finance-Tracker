@@ -30,7 +30,7 @@ function openDatabase(): Promise<IDBDatabase> {
       req.result.createObjectStore(STORE, { keyPath: 'path' }).createIndex('by_folder', 'folder');
     };
     req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
+    req.onerror = () => reject(req.error ?? new Error('This browser’s storage is not available'));
   });
 }
 
@@ -52,10 +52,14 @@ async function transact<T>(mode: IDBTransactionMode, work: (files: IDBObjectStor
   }
 }
 
+async function find(folder: string, name: string): Promise<string | null> {
+  const file = await transact('readonly', files => files.get(`${folder}/${name}`) as IDBRequest<FileRecord | undefined>);
+  return file?.content ?? null;
+}
+
 async function read(folder: string, name: string): Promise<string | null> {
   try {
-    const file = await transact<FileRecord | undefined>('readonly', files => files.get(`${folder}/${name}`));
-    return file?.content ?? null;
+    return await find(folder, name);
   } catch {
     return null;
   }
@@ -66,8 +70,9 @@ function record(folder: string, name: string, content: string): FileRecord {
   return { path: `${folder}/${name}`, folder, type: 'file', size: content.length, ctime: now, mtime: now, content };
 }
 
+/** The only read that throws when storage is not available, so "cannot read" is never taken for "not there". */
 export async function exists(name: string): Promise<boolean> {
-  return (await read(DATA, name)) !== null;
+  return (await find(DATA, name)) !== null;
 }
 
 export function readText(name: string): Promise<string | null> {
@@ -83,7 +88,7 @@ export async function readBytes(name: string): Promise<Uint8Array<ArrayBuffer> |
 export async function write(name: string, data: Uint8Array | string, keepBackup = false): Promise<void> {
   const next = record(DATA, name, typeof data === 'string' ? data : toB64(data));
   await transact('readwrite', files => {
-    const current: IDBRequest<FileRecord | undefined> = files.get(next.path);
+    const current = files.get(next.path) as IDBRequest<FileRecord | undefined>;
     current.onsuccess = () => {
       if (keepBackup && current.result) files.put(record(DATA, `${name}.bak`, current.result.content));
       files.put(next);
@@ -96,7 +101,6 @@ export async function remove(name: string): Promise<void> {
   await transact('readwrite', files => files.delete(`${DATA}/${name}`));
 }
 
-/** Delete everything Finora has stored in this browser. */
 export async function removeAll(): Promise<void> {
   await transact('readwrite', files => files.clear());
 }

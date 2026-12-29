@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from 'react';
+import type React from 'react';
+import { useEffect, useState } from 'react';
 import { Trash2 } from 'lucide-react';
 import { Button } from './Button';
 import { AmountField, Segmented, SelectField, Sheet, TextField, Toggle } from './kit';
@@ -8,7 +9,6 @@ import type { EntryKind, Recurring } from '../../domain/types';
 import { removeWithUndo } from '../actions';
 import { useData, useStore } from '../vault';
 
-/** Add or edit a salary, rent, subscription or any other amount that repeats every month. */
 export const RecurringSheet: React.FC<{ open: boolean; onClose: () => void; item?: Recurring; startWith?: EntryKind }> = ({ open, onClose, item, startWith = 'EXPENSE' }) => {
   const data = useData();
   const store = useStore();

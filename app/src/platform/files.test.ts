@@ -9,7 +9,7 @@ function open(): Promise<IDBDatabase> {
     const req = indexedDB.open('Disc', 1);
     req.onupgradeneeded = () => req.result.createObjectStore('FileStorage', { keyPath: 'path' }).createIndex('by_folder', 'folder');
     req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
+    req.onerror = () => reject(req.error ?? new Error('No storage'));
   });
 }
 

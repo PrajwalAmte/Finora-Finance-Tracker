@@ -74,8 +74,6 @@ async function open(key: CryptoKey, iv: Bytes, ct: Bytes): Promise<Bytes> {
   return new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv, tagLength: 128 }, key, ct));
 }
 
-// ── Recovery code ────────────────────────────────────────────────────────────
-
 const CROCKFORD = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
 
 /** 256 random bits as 52 Crockford base32 characters in groups of four. */
@@ -115,8 +113,6 @@ export function parseRecoveryCode(code: string): Bytes {
   }
   return out;
 }
-
-// ── Keyring ──────────────────────────────────────────────────────────────────
 
 interface Wrapped {
   salt: string;
@@ -220,8 +216,6 @@ export async function newRecoveryCode(keyring: Keyring, dataKey: Bytes): Promise
   return { keyring: { ...keyring, recovery: await wrapWithRecovery(dataKey, recovery) }, recoveryCode: formatRecoveryCode(recovery) };
 }
 
-// ── vault.bin ────────────────────────────────────────────────────────────────
-
 export async function encryptVault(dataKey: CryptoKey, json: string): Promise<Bytes> {
   const { iv, ct } = await seal(dataKey, enc.encode(json));
   const out = new Uint8Array(4 + IV_LEN + ct.length);
@@ -235,8 +229,6 @@ export async function decryptVault(dataKey: CryptoKey, bytes: Bytes): Promise<st
   if (!VAULT_MAGIC.every((b, i) => bytes[i] === b)) throw new Error('Not a Finora vault file');
   return dec.decode(await open(dataKey, bytes.slice(4, 4 + IV_LEN), bytes.slice(4 + IV_LEN)));
 }
-
-// ── Export files (.finora) ───────────────────────────────────────────────────
 
 export async function encryptExport(json: string, passphrase: string, iterations = PBKDF2_ITERATIONS): Promise<Bytes> {
   const salt = randomBytes(SALT_LEN);

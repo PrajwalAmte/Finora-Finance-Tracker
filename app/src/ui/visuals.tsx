@@ -1,13 +1,13 @@
-import React from 'react';
+import type React from 'react';
 import {
   BadgeIndianRupee, Banknote, BookOpen, Briefcase, Bus, Car, Coins, Fuel, Gem, Gift, HeartPulse, Home, Landmark, LineChart,
   PiggyBank, Plane, Popcorn, Receipt, RefreshCcw, Repeat, Scissors, ShoppingBag, ShoppingCart, Sparkles, TrendingUp, Utensils, Wallet, Zap,
 } from 'lucide-react';
+import type { CalendarKind } from '../domain/planner/calendar';
 import type { AssetType } from '../domain/types';
 
 interface Visual {
   icon: React.ElementType;
-  /** Tile classes: soft tint in light mode, glowing tint in dark mode. */
   tile: string;
 }
 
@@ -67,18 +67,18 @@ export function assetVisual(type: AssetType): Visual {
   return ASSET[type];
 }
 
-const CALENDAR: Record<'EMI' | 'SIP' | 'BILL' | 'INCOME', Visual> = {
+const CALENDAR: Record<CalendarKind, Visual> = {
   EMI: { icon: Car, tile: TINTS.indigo },
   SIP: { icon: Repeat, tile: TINTS.iris },
+  DEPOSIT: ASSET.FD,
   BILL: { icon: Receipt, tile: TINTS.rose },
   INCOME: { icon: Banknote, tile: TINTS.emerald },
 };
 
-export function calendarVisual(kind: 'EMI' | 'SIP' | 'BILL' | 'INCOME'): Visual {
+export function calendarVisual(kind: CalendarKind): Visual {
   return CALENDAR[kind];
 }
 
-/** Row icon helper: `<Row {...rowIcon(v)} />` fills the icon and its tile. */
 export function rowIcon(v: Visual, size = 19): { icon: React.ReactNode; iconClassName: string } {
   const Icon = v.icon;
   return { icon: <Icon size={size} strokeWidth={2.1} />, iconClassName: v.tile };

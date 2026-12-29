@@ -26,6 +26,8 @@ A private money tracker for India that runs in your browser and installs like an
 | **Import investments** | Adds your funds and shares from a CAMS, KFintech, CDSL, NSDL or broker file. Importing the same file again adds nothing twice. |
 | **Returns** | Yearly return (XIRR) for each investment and for all of them together. Prices come from AMFI and Yahoo Finance. |
 | **SIPs** | Each installment is added to its fund on its date. A later statement replaces the estimate with the exact units. |
+| **FD, RD, EPF and PPF** | Add the amount and rate. Finora works out the value every day. |
+| **Compare two months** | What moved your net worth this month and last month: investments, deposits and loans. |
 | **Capital gains tax** | Estimates short and long term gains for any of the last four years, with a Schedule 112A file. |
 | **Tax-free limit** | Which units to sell and buy back to book long-term gains without tax. |
 | **One-line expenses** | Type `200 chai upi yesterday`. Finora fills in the date, method and category, and learns from your corrections. |
@@ -33,7 +35,7 @@ A private money tracker for India that runs in your browser and installs like an
 | **Loans** | The balance updates itself on every EMI date. Record prepayments to cut the tenure or the EMI. |
 | **Prepay or invest?** | Which one leaves you with more money, and the return at which they break even. |
 | **Safe to spend** | What is left this month after EMIs, SIPs, bills and savings. |
-| **Money calendar** | EMIs, SIPs, bills and income for the next 90 days. |
+| **Money calendar** | EMIs, SIPs, deposits, bills and income for the next 90 days. |
 | **Goals** | Link funds and SIPs to a goal to see if you are on track after inflation. |
 | **Family** | Each person’s investments, or everyone’s together. |
 | **Family emergency file** | One PDF of every investment, loan and nominee, with an optional password. |

@@ -60,7 +60,7 @@ describe('computePosition (FIFO)', () => {
   it('summarizes a portfolio with an overall XIRR', () => {
     const h = holding({ currentPrice: '110' });
     const txns = [buy(h.id, '2023-01-01', '10', '100')];
-    const s = summarize([computePosition(h, txns, '2024-01-01')], txns, '2024-01-01');
+    const s = summarize([computePosition(h, txns, '2024-01-01')], '2024-01-01');
     expect(s.value.toNumber()).toBe(1100);
     expect(s.xirr).toBeCloseTo(0.1, 3);
   });

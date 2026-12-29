@@ -128,8 +128,6 @@ export async function freshTokens(provider: ProviderId, tokens: Tokens): Promise
   return { ...tokens, accessToken: data.access_token, expiresAt: Date.now() + ((data.expires_in ?? 14400) - 60) * 1000 };
 }
 
-// ── Google Drive (drive.file scope: a single visible file in My Drive) ─────
-
 function googleDrive(token: string): CloudStorage {
   const auth = { Authorization: `Bearer ${token}` };
   const check = (res: Response) => {
@@ -174,8 +172,6 @@ function googleDrive(token: string): CloudStorage {
     },
   };
 }
-
-// ── Dropbox (App folder: Apps/Finora/) ─────────────────────────────────────
 
 const DROPBOX_PATH = `/${CLOUD_FILE_NAME}`;
 

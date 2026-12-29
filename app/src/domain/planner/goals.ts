@@ -6,13 +6,10 @@ import type { Goal, Sip } from '../types';
 
 interface GoalProgress {
   goal: Goal;
-  months: number;
   /** Target grown by inflation to the target date. */
   futureTarget: Decimal;
   currentValue: Decimal;
-  monthlySip: Decimal;
   projected: Decimal;
-  gap: Decimal;
   /** Extra monthly investment needed at the expected return to close the gap. */
   extraMonthly: Decimal;
   progressPct: number;
@@ -49,12 +46,9 @@ export function goalProgress(goal: Goal, positions: Position[], sips: Sip[], asO
 
   return {
     goal,
-    months,
     futureTarget,
     currentValue,
-    monthlySip,
     projected,
-    gap,
     extraMonthly,
     progressPct: futureTarget.gt(0) ? Math.min(100, currentValue.div(futureTarget).times(100).toNumber()) : 100,
     onTrack: gap.lte(0),

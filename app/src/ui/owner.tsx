@@ -1,9 +1,9 @@
-import React, { createContext, useContext, useState } from 'react';
+import type React from 'react';
+import { createContext, useContext, useState } from 'react';
 import { live } from '../domain/records';
 import { Chip } from './components/kit';
 import { useData } from './vault';
 
-/** Family view: everyone, or one owner. Shared by Home and Invest. */
 const OwnerContext = createContext<{ ownerId: string | null; setOwnerId: (id: string | null) => void }>({ ownerId: null, setOwnerId: () => {} });
 
 export const OwnerProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {

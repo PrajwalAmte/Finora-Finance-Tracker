@@ -1,4 +1,4 @@
-import { D, Decimal, ZERO, dec, price, units } from '../domain/money';
+import { D, type Decimal, ZERO, dec, price, units } from '../domain/money';
 import { parseLooseDate } from '../domain/dates';
 import type { AssetType } from '../domain/types';
 import type { ParsedHolding, ParsedTxn, StatementPreview } from './types';
@@ -38,8 +38,6 @@ function equityType(isin: string, name: string): AssetType {
   if (isin.startsWith('IN0') || isin.startsWith('ING')) return 'BOND';
   return 'STOCK';
 }
-
-// ── CAMS / KFintech consolidated MF statement (detailed, with transactions) ──
 
 const TXN_LINE = /^(\d{1,2}-[A-Za-z]{3}-\d{4})\s+(.+?)\s+(\(?-?[\d,]+\.\d+\)?)\s+(\(?-?[\d,]+\.\d+\)?)\s+([\d,]+\.\d+)\s+(\(?-?[\d,]+\.\d+\)?)\s*$/;
 const AMOUNT_ONLY_LINE = /^(\d{1,2}-[A-Za-z]{3}-\d{4})\s+(.+?)\s+(\(?-?[\d,]+\.\d+\)?)\s*$/;
@@ -176,7 +174,6 @@ export function parseMfCas(lines: string[]): StatementPreview {
         units: units(u.abs()),
         price: price(priceS),
         amount: dec(amount.abs()),
-        description: desc.trim(),
         systematic: /systematic|sip\b/i.test(desc),
       };
       current.transactions.push(txn);
@@ -187,7 +184,7 @@ export function parseMfCas(lines: string[]): StatementPreview {
     if (a && /idcw|dividend/i.test(a[2]) && !/reinvest/i.test(a[2])) {
       current.transactions.push({
         date: parseLooseDate(a[1]), kind: 'DIVIDEND', units: '0', price: '0',
-        amount: dec(numbers(a[3])[0]?.abs() ?? 0), description: a[2].trim(), systematic: false,
+        amount: dec(numbers(a[3])[0]?.abs() ?? 0), systematic: false,
       });
     }
     // Stamp duty / STT lines ("*** Stamp Duty ***") are folded into the purchase price already.
@@ -201,26 +198,35 @@ export function parseMfCas(lines: string[]): StatementPreview {
   return { source: 'CAS_MF', holdings, warnings, statementDate: periodEnd ?? statementDate(lines.join('\n')), periodStart };
 }
 
-// ── CDSL / NSDL depository CAS (holdings only) ──────────────────────────────
-
 const WINDOW = 8;
 
 /**
- * Port of the server's CasStatementParser: CDSL's tabular rows (name, ISIN, quantity, value on one
+ * Reads CDSL's tabular rows (name, ISIN, quantity, value on one
  * line) and NSDL's multi-line blocks (scan ±8 lines for Balance / Market Value).
  */
 export function parseDematCas(lines: string[]): StatementPreview {
   const warnings: string[] = [];
   const holdings: ParsedHolding[] = [];
-  const seen = new Set<string>();
+  const skipped: string[] = [];
+  // ISIN to the demat accounts it was read from. A share can be in several accounts, one after the
+  // other in the statement, but within one account it is only repeated in other tables.
+  const seen = new Map<string, string[]>();
+  let dp = '';
+  let account = '';
 
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i].trim();
     const m = line.match(ISIN);
-    if (!m) continue;
+    if (!m) {
+      const digits = line.replace(/\D/g, '');
+      if (digits && /\bdp\s*id\b/i.test(line)) account = dp = digits;
+      else if (digits && /\b(client|bo)\s*id\b/i.test(line)) account = dp + digits;
+      continue;
+    }
     const isin = m[1];
-    if (seen.has(isin)) continue;
-    seen.add(isin);
+    const accounts = seen.get(isin);
+    if (accounts && (!account || accounts.includes(account) || accounts.includes(''))) continue;
+    seen.set(isin, [...(accounts ?? []), account]);
 
     let name = '';
     let qty: Decimal | null = null;
@@ -269,13 +275,21 @@ export function parseDematCas(lines: string[]): StatementPreview {
     if (!name) name = isin;
     if (na) {
       warnings.push(`Skipped ${name} (${isin}): market value is N.A. (delisted, suspended or pledged).`);
+      skipped.push(isin);
       continue;
     }
     if (qty === null) {
       warnings.push(`Skipped ${name} (${isin}): could not read the quantity.`);
+      skipped.push(isin);
       continue;
     }
     if (qty.isZero()) continue;
+    const other = holdings.find(h => h.isin === isin);
+    if (other) {
+      // Only a row with a value is a holding; the tables of transactions have none.
+      if (value) other.units = units(qty.plus(other.units));
+      continue;
+    }
 
     const px = value && qty.gt(0) ? value.div(qty) : null;
     const detected = equityType(isin, name);
@@ -292,7 +306,7 @@ export function parseDematCas(lines: string[]): StatementPreview {
   if (seen.size === 0) warnings.push('No ISINs were found. Check the file is a CDSL or NSDL CAS and the password is right.');
   const missingCost = holdings.filter(h => !h.avgCost).length;
   if (missingCost) warnings.push(`${missingCost} holding(s) have no purchase cost in this statement; their current value will be used as cost until you edit it.`);
-  return { source: 'CAS_DEMAT', holdings, warnings, statementDate: statementDate(lines.join('\n')) };
+  return { source: 'CAS_DEMAT', holdings, warnings, skipped, statementDate: statementDate(lines.join('\n')) };
 }
 
 /** Pick the parser from the statement's own wording. */
@@ -311,6 +325,7 @@ export function parseCasLines(lines: string[]): StatementPreview {
     source: 'CAS_DEMAT',
     holdings: [...demat.holdings.filter(h => !mfIsins.has(h.isin)), ...mf.holdings],
     warnings: [...demat.warnings, ...mf.warnings.filter(w => !w.startsWith('No mutual fund'))],
+    skipped: demat.skipped,
     statementDate: demat.statementDate ?? mf.statementDate,
     periodStart: mf.periodStart,
   };

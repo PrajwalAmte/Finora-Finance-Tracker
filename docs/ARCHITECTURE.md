@@ -12,6 +12,8 @@ Forms are in `ui/components/*Sheet.tsx`, screens in `ui/pages/`, and the rules b
 | Returns | `pages/Invest`, `pages/Holding` | `domain/portfolio`, `domain/xirr` |
 | Prices | `pages/Invest` | `market/` |
 | SIPs | `components/SipSheet` | `domain/sips` |
+| FD, RD, EPF and PPF | `components/DepositSheet`, `components/DepositView` | `domain/deposits` |
+| Compare two months | `components/MonthChange` on `pages/Home` | `domain/changes`, from the daily net worth in `domain/networth` |
 | Capital gains tax, tax-free limit | `pages/Tax` | `domain/tax/` (`rules` holds the rates) |
 | One-line expenses | `components/QuickAdd` | `capture/quickAdd`, `capture/categorize` |
 | Bank statement import | `pages/ImportBank` | `importers/sheets`, `importers/apply` |
@@ -45,6 +47,7 @@ app/
   api/             Vercel functions: price relay and Google token exchange
   tools/mcp/       read-only MCP server over a backup file (see MCP.md)
   tools/           checks on the feature list and privacy promises, and a statement inspector
+  e2e/             functional tests: the built app in a real browser (see DEVELOPMENT.md)
 ```
 
 ## Encryption
@@ -82,7 +85,7 @@ Cloud sync keeps one file, `Finora vault.finora-sync`, in the person's own Googl
 
 ## Catch-up on open
 
-There is no server to run jobs, so `domain/catchUp.ts` runs when the vault opens. It applies EMIs and SIP installments that fell due, turns salary and bills into entries, and records the day's net worth. Running it twice changes nothing.
+There is no server to run jobs, so `domain/catchUp.ts` runs when the vault opens. It applies EMIs, SIP installments and monthly deposit payments that fell due, turns salary and bills into entries, and records the day's net worth. Running it twice changes nothing.
 
 ## Keeping the privacy promises true
 

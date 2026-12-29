@@ -1,5 +1,5 @@
 import { nowStamp } from '../domain/dates';
-import { remove, touch, upsert } from '../domain/records';
+import { remove } from '../domain/records';
 import type { Base, CollectionName, Settings, VaultData } from '../domain/types';
 import type { VaultStore } from '../vault/store';
 import { toast } from './toast';
@@ -8,22 +8,10 @@ export function patchSettings(settings: Settings, changes: Partial<Settings>): S
   return { ...settings, ...changes, updatedAt: nowStamp() };
 }
 
-type Rec<K extends CollectionName> = VaultData[K][number];
-
-/** Add a record to a collection, or replace the one with the same id. */
-export function save<K extends CollectionName>(store: VaultStore, name: K, record: Rec<K>): void {
-  store.update(d => ({ ...d, [name]: upsert(d[name] as Base[], record) }) as VaultData);
-}
-
-/** Change some fields of a record. */
-export function edit<K extends CollectionName>(store: VaultStore, name: K, record: Rec<K>, changes: Partial<Rec<K>>): void {
-  save(store, name, touch(record as Base, changes as Partial<Base>) as Rec<K>);
-}
-
 /** Delete with an undo snackbar instead of a confirmation dialog. */
 export function removeWithUndo<K extends CollectionName>(store: VaultStore, name: K, id: string, label: string, also?: (d: VaultData) => VaultData): void {
   store.update(d => {
-    const next = { ...d, [name]: remove(d[name] as Base[], id) } as VaultData;
+    const next = { ...d, [name]: remove(d[name] as Base[], id) };
     return also ? also(next) : next;
   }, label);
   toast.info(label, { label: 'Undo', onClick: () => store.undo() });

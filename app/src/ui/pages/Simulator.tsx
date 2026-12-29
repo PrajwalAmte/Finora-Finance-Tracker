@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { Scale } from 'lucide-react';
 import { AmountField, Money, Panel, Screen, Segmented, Stat } from '../components/kit';
@@ -8,7 +8,6 @@ import { live } from '../../domain/records';
 import { comparePrepayVsInvest, type PrepayMode } from '../../domain/loans';
 import { cx, day } from '../format';
 
-/** "Should I prepay ₹X or invest it?", measured as wealth on the original loan end date. */
 export default function SimulatorPage() {
   const { id } = useParams();
   const data = useData();

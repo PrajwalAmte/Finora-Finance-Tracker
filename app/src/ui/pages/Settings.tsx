@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { FileSpreadsheet, HardDriveDownload, HeartHandshake, KeyRound, LayoutGrid, Lock, ShieldCheck, Trash2, Users } from 'lucide-react';
 import { Button } from '../components/Button';
@@ -53,7 +53,7 @@ export default function SettingsPage() {
   // Kept per device, not in synced settings.
   const [passkey, setPasskey] = useState<{ supported: boolean; on: boolean }>({ supported: false, on: false });
   useEffect(() => {
-    Promise.all([passkeySupport(), session.hasPasskey()]).then(([supported, on]) => setPasskey({ supported: supported || on, on }));
+    void Promise.all([passkeySupport(), session.hasPasskey()]).then(([supported, on]) => setPasskey({ supported: supported || on, on }));
   }, []);
   const togglePasskey = async (on: boolean) => {
     try {

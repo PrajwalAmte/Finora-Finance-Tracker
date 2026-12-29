@@ -1,4 +1,4 @@
-import { D, Decimal, ZERO } from '../../src/domain/money';
+import { D, type Decimal, ZERO } from '../../src/domain/money';
 import { addDays, daysBetween, monthEnd, monthStart, today, type ISODate } from '../../src/domain/dates';
 import { live } from '../../src/domain/records';
 import { catchUp } from '../../src/domain/catchUp';
@@ -27,7 +27,7 @@ const ownerName = (data: VaultData, id: string) => live(data.owners).find(o => o
 export function overview(data: VaultData, asOf: ISODate = today()) {
   const positions = computePositions(data, asOf);
   const nw = netWorth(data, undefined, positions);
-  const s = summarize(positions, live(data.txns), asOf);
+  const s = summarize(positions, asOf);
   const sts = safeToSpend(data, asOf);
   return {
     asOf,
@@ -63,6 +63,7 @@ export function holdingsList(data: VaultData, opts: { owner?: string; type?: str
     .map(p => ({
       name: p.holding.name,
       type: p.holding.type,
+      ...(p.holding.deposit ? { deposit: { kind: p.holding.deposit.kind, ratePct: r(p.holding.deposit.rate), maturesOn: p.holding.deposit.maturityDate ?? null } } : {}),
       owner: ownerName(data, p.holding.ownerId),
       units: r(p.units),
       avgCost: r(p.avgCost),

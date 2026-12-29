@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { Calculator, Pencil, Trash2 } from 'lucide-react';
 import { Button } from '../components/Button';
@@ -44,7 +44,7 @@ export default function LoanPage() {
     removeWithUndo(store, 'loans', loan.id, `${loan.name} deleted`, d => ({
       ...d, loanEvents: d.loanEvents.reduce((acc, e) => (e.loanId === loan.id && !e.deletedAt ? remove(acc, e.id) : acc), d.loanEvents),
     }));
-    navigate('/loans', { replace: true });
+    void navigate('/loans', { replace: true });
   };
 
   return (
@@ -59,7 +59,7 @@ export default function LoanPage() {
           <p className="text-xs text-neutral-500 mt-2">Repayment starts {day(loan.firstEmiDate)}. Interest is building up: about <Money value={accrueBalance(loan, loan.firstEmiDate)} /> by then. Record prepayments as you make them.</p>
         )}
         <div className="grid grid-cols-3 gap-3 mt-4">
-          <Stat label="EMI" value={<Money value={loan.emi} />} sub={<span className="text-neutral-500">{waiting ? `from ${day(loan.firstEmiDate!, 'MMM yyyy')}` : `on day ${loan.emiDay}`}</span>} />
+          <Stat label="EMI" value={<Money value={loan.emi} />} sub={<span className="text-neutral-500">{waiting ? `from ${day(loan.firstEmiDate, 'MMM yyyy')}` : `on day ${loan.emiDay}`}</span>} />
           <Stat label="Months left" value={loan.closedAt ? 'Closed' : t.months} sub={sched.length ? <span className="text-neutral-500">ends {day(sched[sched.length - 1].date, 'MMM yyyy')}</span> : undefined} />
           <Stat label="Interest still to pay" value={<Money value={t.interest} short />} />
         </div>
@@ -86,7 +86,7 @@ export default function LoanPage() {
         <Section title="History">
           <List>
             {events.slice(0, 24).map(e => (
-              <Row key={e.id} title={e.kind === 'EMI' ? 'EMI paid' : e.kind === 'PREPAYMENT' ? 'Prepayment' : 'Rate change'} subtitle={`${day(e.date)}${e.interest ? ` · interest ${Math.round(Number(e.interest)).toLocaleString('en-IN')}` : ''}`} trailing={<Money value={e.amount} />} trailingSub={e.balanceAfter ? <span className="text-neutral-500"><Money value={e.balanceAfter} short /> left</span> : undefined} />
+              <Row key={e.id} title={e.kind === 'EMI' ? 'EMI paid' : 'Prepayment'} subtitle={<>{day(e.date)}{e.interest && <> · interest <Money value={e.interest} /></>}</>} trailing={<Money value={e.amount} />} trailingSub={e.balanceAfter ? <span className="text-neutral-500"><Money value={e.balanceAfter} short /> left</span> : undefined} />
             ))}
           </List>
         </Section>

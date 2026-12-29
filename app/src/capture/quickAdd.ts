@@ -7,8 +7,6 @@ interface QuickAddResult {
   date: ISODate;
   paymentMethod?: string;
   description: string;
-  /** Words the parser recognised, for highlighting in the preview. */
-  matched: string[];
 }
 
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
@@ -92,7 +90,6 @@ export function parseQuickAdd(text: string, asOf: ISODate = today()): QuickAddRe
 
   const words = body.split(/\s+/).filter(Boolean);
   const keep: string[] = [];
-  const matched: string[] = [];
   let amount: string | null = null;
   let date = asOf;
   let paymentMethod: string | undefined;
@@ -104,21 +101,18 @@ export function parseQuickAdd(text: string, asOf: ISODate = today()): QuickAddRe
       const a = parseAmount(bare);
       if (a) {
         amount = a;
-        matched.push(word);
         continue;
       }
     }
     const day = resolveDay(words.map(w => w.replace(/[.,;:!]+$/, '')), i, asOf);
     if (day) {
       date = day.date;
-      matched.push(...words.slice(i, i + day.used));
       i += day.used - 1;
       continue;
     }
     const pm = PAYMENT_WORDS.find(([re]) => re.test(bare));
     if (pm && !paymentMethod) {
       paymentMethod = pm[1];
-      matched.push(word);
       continue;
     }
     if (INCOME_HINT.test(bare)) kind = 'INCOME';
@@ -133,6 +127,5 @@ export function parseQuickAdd(text: string, asOf: ISODate = today()): QuickAddRe
     date,
     paymentMethod,
     description: description ? description[0].toUpperCase() + description.slice(1) : '',
-    matched,
   };
 }

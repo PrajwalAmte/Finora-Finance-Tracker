@@ -1,4 +1,5 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import type React from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Fingerprint, Lock as LockIcon } from 'lucide-react';
 import { Button } from '../components/Button';
 import { TextField } from '../components/kit';
@@ -29,7 +30,7 @@ export const LockScreen: React.FC = () => {
   }, [open]);
 
   useEffect(() => {
-    session.hasPasskey().then(on => {
+    void session.hasPasskey().then(on => {
       setHasPasskey(on);
       if (on) void askPasskey(true);
     });
@@ -64,7 +65,7 @@ export const LockScreen: React.FC = () => {
             Unlock with Face ID or fingerprint
           </button>
         )}
-        <form className="mt-8 space-y-4" onSubmit={e => { e.preventDefault(); unlock(); }}>
+        <form className="mt-8 space-y-4" onSubmit={e => { e.preventDefault(); void unlock(); }}>
           <TextField
             label={mode === 'passphrase' ? 'Passphrase' : 'Recovery code'}
             type={mode === 'passphrase' ? 'password' : 'text'}

@@ -1,7 +1,5 @@
 /** @type {import('tailwindcss').Config} */
 
-// Finora design tokens. Flat and minimal: ink and grey surfaces, one solid iris accent, mint for
-// gains and coral for losses. Dark by default; the light theme uses the same scales.
 export default {
   content: ['./index.html', './src/**/*.{js,ts,jsx,tsx}'],
   darkMode: 'class',

@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Download, Info, Scissors, TrendingDown } from 'lucide-react';
 import { Button } from '../components/Button';
 import { HeroCard, AmountField, Chip, List, Money, Panel, Row, Screen, Section, Stat } from '../components/kit';
@@ -10,6 +10,7 @@ import { capitalGainsCsv, schedule112aCsv } from '../../reports/reports';
 import { shareFile } from '../../platform/device';
 import { setSettings } from '../actions';
 import { day, qty, tone } from '../format';
+import { nameWithBroker } from '../labels';
 import { toast } from '../toast';
 
 function fyOptions(): string[] {
@@ -77,7 +78,7 @@ export default function TaxPage() {
               </Panel>
               <List className="mt-2">
                 {harvest.map(h => (
-                  <Row key={h.position.holding.id} title={h.position.holding.name} subtitle={`Sell ${qty(h.units)} units, buy back ${tradesOnExchange(h.position.holding) ? 'next day' : 'the same day'}`} trailing={<Money value={h.gain} short className="text-success-600" />} trailingSub={<span className="text-neutral-500">sale <Money value={h.saleValue} short /></span>} />
+                  <Row key={h.position.holding.id} title={nameWithBroker(h.position.holding)} subtitle={`Sell ${qty(h.units)} units, buy back ${tradesOnExchange(h.position.holding) ? 'next day' : 'the same day'}`} trailing={<Money value={h.gain} short className="text-success-600" />} trailingSub={<span className="text-neutral-500">sale <Money value={h.saleValue} short /></span>} />
                 ))}
               </List>
               <p className="text-xs text-neutral-500 mt-2 px-1">{harvest.some(h => tradesOnExchange(h.position.holding)) && 'For shares and ETFs, wait for the next trading day. Buying back on the day you sell counts as an intraday trade, so no gain is booked. '}Units are counted oldest first because that is how the sale will be matched. Exit loads and STT are not included.</p>
@@ -90,7 +91,7 @@ export default function TaxPage() {
         <Section title="Losses you could book">
           <List>
             {losses.slice(0, 6).map(l => (
-              <Row key={`${l.position.holding.id}-${l.term}`} icon={<TrendingDown size={18} />} title={l.position.holding.name} subtitle={`${qty(l.units)} units · ${l.term === 'SHORT' ? 'short term (offsets any gain)' : 'long term (offsets long-term gains)'}`} trailing={<Money value={l.loss.neg()} short className="text-error-600" />} />
+              <Row key={`${l.position.holding.id}-${l.term}`} icon={<TrendingDown size={18} />} title={nameWithBroker(l.position.holding)} subtitle={`${qty(l.units)} units · ${l.term === 'SHORT' ? 'short term (offsets any gain)' : 'long term (offsets long-term gains)'}`} trailing={<Money value={l.loss.neg()} short className="text-error-600" />} />
             ))}
           </List>
         </Section>
@@ -102,7 +103,7 @@ export default function TaxPage() {
         ) : (
           <List>
             {report.rows.map((r, i) => (
-              <Row key={i} title={r.holding.name} subtitle={`${day(r.sellDate, 'dd MMM')} · ${qty(r.units)} units · ${r.term === 'LONG' ? 'LT' : 'ST'} @ ${r.rate === 'SLAB' ? 'slab' : `${r.rate}%`}${r.grandfathered ? ' · grandfathered' : ''}`} trailing={<Money value={r.gain} short signed className={tone(r.gain)} />} />
+              <Row key={i} title={nameWithBroker(r.holding)} subtitle={`${day(r.sellDate, 'dd MMM')} · ${qty(r.units)} units · ${r.term === 'LONG' ? 'LT' : 'ST'} @ ${r.rate === 'SLAB' ? 'slab' : `${r.rate}%`}${r.grandfathered ? ' · grandfathered' : ''}`} trailing={<Money value={r.gain} short signed className={tone(r.gain)} />} />
             ))}
           </List>
         )}

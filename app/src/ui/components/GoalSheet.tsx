@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from 'react';
+import type React from 'react';
+import { useEffect, useState } from 'react';
 import { Trash2 } from 'lucide-react';
 import { Button } from './Button';
 import { AmountField, DateField, Sheet, TextField } from './kit';
@@ -8,10 +9,10 @@ import { create, live, touch } from '../../domain/records';
 import type { Goal } from '../../domain/types';
 import { removeWithUndo } from '../actions';
 import { cx } from '../format';
+import { nameWithBroker } from '../labels';
 import { toast } from '../toast';
 import { useData, useStore } from '../vault';
 
-/** Add or edit a goal and the investments and SIPs that pay for it. */
 export const GoalSheet: React.FC<{ open: boolean; onClose: () => void; goal?: Goal }> = ({ open, onClose, goal }) => {
   const data = useData();
   const store = useStore();
@@ -53,7 +54,7 @@ export const GoalSheet: React.FC<{ open: boolean; onClose: () => void; goal?: Go
         <div className="text-sm font-medium mb-2">Investments set aside for this</div>
         <div className="flex flex-wrap gap-2">
           {live(data.holdings).map(h => (
-            <button key={h.id} onClick={() => toggle(holdingIds, setHoldings, h.id)} className={cx('px-3 h-8 rounded-full text-xs border', holdingIds.includes(h.id) ? 'bg-primary-600 text-white border-primary-600' : 'border-neutral-300 dark:border-neutral-700')}>{h.name}</button>
+            <button key={h.id} onClick={() => toggle(holdingIds, setHoldings, h.id)} className={cx('px-3 h-8 rounded-full text-xs border', holdingIds.includes(h.id) ? 'bg-primary-600 text-white border-primary-600' : 'border-neutral-300 dark:border-neutral-700')}>{nameWithBroker(h)}</button>
           ))}
           {live(data.holdings).length === 0 && <span className="text-xs text-neutral-500">Add investments first.</span>}
         </div>

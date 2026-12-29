@@ -10,6 +10,8 @@ Finora is a static site plus three small functions, hosted free on Vercel.
 
 Every push to `main` then updates the live site, and other branches get their own preview address. Add a custom domain in Project → Settings → Domains.
 
+**Make releases wait for CI.** Otherwise a push goes live even when a test fails. After CI has run once with both jobs, open Project → Settings → **Build and Deployment → Deployment Checks → Add Checks**, choose **GitHub**, and add *Lint, types, tests, build* and *Functional tests*. People then keep the previous version until both pass.
+
 Vercel's Hobby plan is free for **non-commercial** use. If Finora ever becomes paid, move to Vercel Pro or to a host that allows it. The functions are plain `Request → Response` code and move easily.
 
 **Changing the web address moves everyone to an empty Finora.** Browsers keep data per address, so ask people to save a backup file first and open it at the new one.

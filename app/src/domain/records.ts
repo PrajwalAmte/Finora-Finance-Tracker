@@ -24,15 +24,6 @@ export function live<T extends Base>(records: T[]): T[] {
   return records.filter(r => !r.deletedAt);
 }
 
-/** Insert or replace by id, keeping order stable. */
-export function upsert<T extends Base>(records: T[], record: T): T[] {
-  const idx = records.findIndex(r => r.id === record.id);
-  if (idx === -1) return [...records, record];
-  const next = records.slice();
-  next[idx] = record;
-  return next;
-}
-
 export function upsertMany<T extends Base>(records: T[], incoming: T[]): T[] {
   if (incoming.length === 0) return records;
   const index = new Map(records.map((r, i) => [r.id, i]));

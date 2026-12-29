@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { FileDown, FileUp, GitMerge, Replace } from 'lucide-react';
 import { Button } from '../components/Button';
 import { Panel, Screen, Section, TextField } from '../components/kit';
@@ -18,7 +18,6 @@ const LABELS: Record<string, string> = {
   entries: 'expenses & income', recurring: 'regular payments', goals: 'goals', merchantRules: 'learned categories', snapshots: 'net-worth days',
 };
 
-/** Save the vault to an encrypted file, or open one. Opening merges record by record. */
 export default function BackupPage() {
   const data = useData();
   const store = useStore();

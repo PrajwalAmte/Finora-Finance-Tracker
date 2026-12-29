@@ -1,5 +1,6 @@
-import React, { Suspense, lazy, useLayoutEffect, useRef } from 'react';
-import { HashRouter, NavLink, Navigate, Route, Routes, useLocation, useNavigationType } from 'react-router-dom';
+import type React from 'react';
+import { Suspense, lazy, useLayoutEffect, useRef } from 'react';
+import { HashRouter, NavLink, Navigate, Route, Routes, NavigationType, useLocation, useNavigationType } from 'react-router-dom';
 import { CalendarClock, Home, Landmark, LineChart, Wallet } from 'lucide-react';
 import { VaultProvider, useVault } from './vault';
 import { Toaster } from './toast';
@@ -11,6 +12,8 @@ import { isIos, isStandalone } from '../platform/device';
 import { cx } from './format';
 import { OwnerProvider } from './owner';
 import { CloudPrompts } from './components/CloudSync';
+import { Button } from './components/Button';
+import { Shell, StepTitle } from './components/Step';
 
 const InvestPage = lazy(() => import('./pages/Invest'));
 const HoldingPage = lazy(() => import('./pages/Holding'));
@@ -36,7 +39,6 @@ const TABS = [
   { to: '/plan', label: 'Plan', icon: CalendarClock },
 ];
 
-/** Floating tab bar; the active tab gets a solid iris pill. */
 const TabBar: React.FC = () => (
   <nav className="fixed inset-x-0 z-40 px-4 pointer-events-none" style={{ bottom: 'calc(env(safe-area-inset-bottom) + 10px)' }}>
     <div className="pointer-events-auto max-w-md mx-auto grid grid-cols-5 h-[66px] p-1.5 rounded-[26px] bg-white/95 dark:bg-[#14141d]/95 backdrop-blur ring-1 ring-neutral-200 dark:ring-white/[0.08] shadow-card">
@@ -75,7 +77,7 @@ const ScrollMemory: React.FC = () => {
     if (!el) return;
     if (shown.current !== pathname) {
       shown.current = pathname;
-      el.scrollTop = type === 'POP' ? positions.current.get(key) ?? 0 : 0;
+      el.scrollTop = type === NavigationType.Pop ? positions.current.get(key) ?? 0 : 0;
     }
     const seen = positions.current;
     const save = () => { seen.set(key, el.scrollTop); };
@@ -132,9 +134,17 @@ const SampleBar: React.FC = () => {
   );
 };
 
+const StorageBlocked = () => (
+  <Shell>
+    <StepTitle title="Could not open your data" body="Finora could not read this browser’s storage. Nothing was changed or deleted. Close other Finora tabs and try again. If this site is not allowed to store data, allow it first." />
+    <Button className="mt-6" size="lg" fullWidth onClick={() => window.location.reload()}>Try again</Button>
+  </Shell>
+);
+
 const Gate: React.FC = () => {
   const { phase } = useVault();
   if (phase === 'loading') return <Loading />;
+  if (phase === 'blocked') return <StorageBlocked />;
   if (phase === 'new') return <Onboarding mustInstall={isIos() && !isStandalone()} />;
   if (phase === 'locked') return <LockScreen />;
   if (phase === 'recovered') return <NewPassphrase />;

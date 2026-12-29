@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ChevronLeft, ChevronRight, FileUp, Plus, Search, Wallet } from 'lucide-react';
 import { Button } from '../components/Button';

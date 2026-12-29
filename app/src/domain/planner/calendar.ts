@@ -1,9 +1,10 @@
 import { D, Decimal, ZERO } from '../money';
 import { addDays, monthEnd, monthStart, monthlyOccurrences, today, type ISODate } from '../dates';
 import { live } from '../records';
+import { monthlyDates } from '../deposits';
 import type { VaultData } from '../types';
 
-type CalendarKind = 'EMI' | 'SIP' | 'BILL' | 'INCOME';
+export type CalendarKind = 'EMI' | 'SIP' | 'DEPOSIT' | 'BILL' | 'INCOME';
 
 interface CalendarItem {
   date: ISODate;
@@ -11,11 +12,11 @@ interface CalendarItem {
   title: string;
   amount: Decimal;
   refId: string;
-  /** Money leaving (EMI, SIP, bill) is outflow; income is inflow. */
+  /** Income is inflow; everything else is money leaving. */
   outflow: boolean;
 }
 
-/** Upcoming EMIs, SIP debits, bills and income between `from` (exclusive) and `to` (inclusive). */
+/** Upcoming EMIs, SIP debits, monthly deposits, bills and income between `from` (exclusive) and `to` (inclusive). */
 export function calendar(data: VaultData, from: ISODate, to: ISODate): CalendarItem[] {
   const items: CalendarItem[] = [];
 
@@ -31,6 +32,14 @@ export function calendar(data: VaultData, from: ISODate, to: ISODate): CalendarI
     const end = sip.endDate && sip.endDate < to ? sip.endDate : to;
     for (const date of monthlyOccurrences(sip.dayOfMonth, from, end, sip.startDate)) {
       items.push({ date, kind: 'SIP', title: sip.name, amount: D(sip.amount), refId: sip.id, outflow: true });
+    }
+  }
+
+  for (const h of live(data.holdings)) {
+    // EPF is taken out before the salary arrives.
+    if (!h.deposit || h.deposit.kind === 'EPF') continue;
+    for (const date of monthlyDates(h, data.txns, from, to)) {
+      items.push({ date, kind: 'DEPOSIT', title: h.name, amount: D(h.deposit.monthly), refId: h.id, outflow: true });
     }
   }
 
@@ -58,7 +67,6 @@ interface SafeToSpend {
   /** True when no income was recorded yet and the expected recurring income was used. */
   incomeIsExpected: boolean;
   commitments: Decimal;
-  commitmentsLeft: Decimal;
   spent: Decimal;
   savingsTarget: Decimal;
   safe: Decimal;
@@ -83,7 +91,6 @@ export function safeToSpend(data: VaultData, asOf: ISODate = today()): SafeToSpe
   const income = Decimal.max(recorded, expected);
 
   const commitments = month.filter(i => i.outflow).reduce((s, i) => s.plus(i.amount), ZERO);
-  const commitmentsLeft = month.filter(i => i.outflow && i.date > asOf).reduce((s, i) => s.plus(i.amount), ZERO);
   const spent = entries.filter(e => e.kind === 'EXPENSE' && !e.recurringId).reduce((s, e) => s.plus(D(e.amount)), ZERO);
   const savingsTarget = D(data.settings.monthlySavingsTarget);
 
@@ -94,7 +101,6 @@ export function safeToSpend(data: VaultData, asOf: ISODate = today()): SafeToSpe
     income,
     incomeIsExpected,
     commitments,
-    commitmentsLeft,
     spent,
     savingsTarget,
     safe,

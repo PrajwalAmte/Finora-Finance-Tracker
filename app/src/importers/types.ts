@@ -7,7 +7,6 @@ export interface ParsedTxn {
   units: string;
   price: string;
   amount: string;
-  description: string;
   /** Statement says this was a SIP installment. */
   systematic: boolean;
 }
@@ -39,6 +38,8 @@ export interface StatementPreview {
   source: StatementSource;
   holdings: ParsedHolding[];
   warnings: string[];
+  /** ISINs the file lists but that could not be imported, so they are not mistaken for sold. */
+  skipped?: string[];
   statementDate?: ISODate;
   /** First day covered, for period statements. Units bought earlier have no dates in the file. */
   periodStart?: ISODate;
@@ -50,12 +51,13 @@ export interface ParsedBankTxn {
   amount: string;
   kind: EntryKind;
   balance?: string;
+  /** What Finora made of this row before it read CSV dates the Indian way, when that was different. */
+  misread?: ParsedBankTxn;
 }
 
 export interface BankPreview {
   bankName?: string;
   transactions: ParsedBankTxn[];
-  warnings: string[];
 }
 
 export class ImportError extends Error {

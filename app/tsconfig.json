@@ -16,6 +16,13 @@
     "noEmit": true,
     "esModuleInterop": true,
     "strict": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noImplicitReturns": true,
+    "noImplicitOverride": true,
+    "noFallthroughCasesInSwitch": true,
+    "allowUnreachableCode": false,
+    "allowImportingTsExtensions": true,
     "types": [
       "vite/client",
       "node"
@@ -25,6 +32,8 @@
     "src",
     "api",
     "tools",
-    "vite.config.ts"
+    "e2e",
+    "vite.config.ts",
+    "playwright.config.ts"
   ]
 }

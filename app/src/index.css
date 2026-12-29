@@ -19,7 +19,6 @@
     font-feature-settings: 'cv11', 'ss01';
   }
 
-  /* Flat backgrounds: soft grey in light mode, deep ink in dark mode. */
   .dark body {
     @apply text-neutral-100;
     background: #0b0b12;
@@ -69,7 +68,6 @@
     font-feature-settings: 'tnum', 'lnum';
   }
 
-  /* Cards: white with a hairline border in light mode, one step above the background in dark mode. */
   .surface {
     @apply bg-white border border-neutral-200/80;
   }

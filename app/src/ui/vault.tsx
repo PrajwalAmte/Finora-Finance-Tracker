@@ -1,4 +1,5 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import type React from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { catchUp, type CatchUpReport } from '../domain/catchUp';
 import { today } from '../domain/dates';
 import { computePositions, type Position } from '../domain/portfolio';
@@ -12,8 +13,8 @@ import { VaultStore } from '../vault/store';
 import { applyTheme } from './theme';
 import { toast } from './toast';
 
-/** `recovered`: opened with the recovery code, and not yet asked for a new passphrase. */
-type Phase = 'loading' | 'new' | 'locked' | 'recovered' | 'unlocked';
+/** `blocked`: storage cannot be read. `recovered`: opened with the recovery code, and not yet asked for a new passphrase. */
+type Phase = 'loading' | 'blocked' | 'new' | 'locked' | 'recovered' | 'unlocked';
 
 interface VaultContextValue {
   phase: Phase;
@@ -56,7 +57,7 @@ export const VaultProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   useEffect(() => {
     applyTheme('dark');
     session.onSaveError = e => toast.error(`Could not save: ${(e as Error).message}`);
-    session.hasVault().then(has => setPhase(has ? 'locked' : 'new'));
+    session.hasVault().then(has => setPhase(has ? 'locked' : 'new'), () => setPhase('blocked'));
     // Coming back from Google/Dropbox sign-in: finish it now; the link is saved once the vault opens.
     void handleOAuthReturn();
   }, []);
@@ -133,7 +134,7 @@ export const VaultProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       if (!s) return;
       const minutes = s.get().settings.autoLockMinutes;
       if (minutes >= 0 && away > minutes * 60_000) {
-        lock();
+        void lock();
         return;
       }
       // A new day while the app sat open: run the catch-up again.

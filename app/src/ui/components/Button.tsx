@@ -1,17 +1,15 @@
-import React from 'react';
+import type React from 'react';
 import { twMerge } from 'tailwind-merge';
 
 interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: 'primary' | 'secondary' | 'outline' | 'ghost' | 'danger';
   size?: 'sm' | 'md' | 'lg';
   iconLeft?: React.ReactNode;
-  iconRight?: React.ReactNode;
   isLoading?: boolean;
   fullWidth?: boolean;
 }
 
 const VARIANTS = {
-  // Solid iris: the one colour that asks to be tapped.
   primary: 'bg-primary-600 text-white hover:bg-primary-700 dark:bg-primary-500 dark:hover:bg-primary-600',
   secondary: 'bg-neutral-100 text-neutral-900 hover:bg-neutral-200 dark:bg-white/[0.07] dark:text-neutral-100 dark:hover:bg-white/[0.1] dark:ring-1 dark:ring-inset dark:ring-white/[0.06]',
   outline: 'ring-1 ring-inset ring-neutral-300 text-neutral-800 hover:bg-neutral-50 dark:ring-white/15 dark:text-neutral-100 dark:hover:bg-white/[0.05]',
@@ -26,7 +24,7 @@ const SIZES = {
 };
 
 export const Button: React.FC<ButtonProps> = ({
-  children, variant = 'primary', size = 'md', iconLeft, iconRight, isLoading = false, fullWidth = false, className, disabled, ...props
+  children, variant = 'primary', size = 'md', iconLeft, isLoading = false, fullWidth = false, className, disabled, ...props
 }) => (
   <button
     className={twMerge(
@@ -40,6 +38,5 @@ export const Button: React.FC<ButtonProps> = ({
       <span className="h-4 w-4 rounded-full border-2 border-current border-t-transparent animate-spin" aria-hidden />
     ) : iconLeft}
     {children}
-    {!isLoading && iconRight}
   </button>
 );

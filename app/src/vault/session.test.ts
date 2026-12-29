@@ -67,3 +67,23 @@ it('changing the passphrase or the recovery code changes the keys id', async () 
   await session.regenerateRecoveryCode();
   expect(new Set([first, second, await session.keysId()]).size).toBe(3);
 });
+
+it('a failed save does not stop the next one, and what it held is not lost', async () => {
+  const session = await newPhone();
+  const { data } = await session.create('my dosa is crispy', 'Asha');
+  const storage = indexedDB;
+  vi.stubGlobal('indexedDB', { open: () => { throw new Error('storage lost'); } });
+  session.save({ ...data, owners: [{ ...data.owners[0], name: 'Asha Rao' }] });
+  await expect(session.flush()).rejects.toThrow('storage lost');
+  vi.stubGlobal('indexedDB', storage);
+  await session.flush();
+  await session.lock();
+  expect((await session.unlockWithPassphrase('my dosa is crispy')).owners[0].name).toBe('Asha Rao');
+});
+
+it('storage that cannot be read is an error, not a phone without a vault', async () => {
+  const session = await newPhone();
+  vi.stubGlobal('indexedDB', { open: () => { throw new Error('storage lost'); } });
+  await expect(session.hasVault()).rejects.toThrow('storage lost');
+  expect(await session.hasPasskey()).toBe(false);
+});

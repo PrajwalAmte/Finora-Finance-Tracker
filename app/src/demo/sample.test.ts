@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { catchUp } from '../domain/catchUp';
 import { setClock, today } from '../domain/dates';
 import { insights } from '../domain/insights';
+import { netWorthChanges } from '../domain/changes';
 import { netWorth, snapshotSeries } from '../domain/networth';
 import { safeToSpend, upcoming } from '../domain/planner/calendar';
 import { computePositions } from '../domain/portfolio';
@@ -39,11 +40,23 @@ describe('sampleVault', () => {
       expect(last.date).toBe(today());
       expect(last.value).toBeCloseTo(netWorth(data).netWorth.toNumber(), 1);
       expect(Math.abs(last.value / before.value - 1)).toBeLessThan(0.01);
+      for (const o of data.owners) {
+        const own = snapshotSeries(data, 180, o.id);
+        expect(own).toHaveLength(series.length);
+        expect(own[own.length - 1].value).toBeCloseTo(netWorth(data, o.id).netWorth.toNumber(), 1);
+        expect(Math.abs(own[own.length - 1].value / own[own.length - 2].value - 1)).toBeLessThan(0.01);
+      }
+
+      // Last month is believable too: something was put in, and prices moved a few percent at most.
+      const { lastMonth } = netWorthChanges(data, positions);
+      expect(lastMonth!.putIn.toNumber()).toBeGreaterThan(12000);
+      expect(lastMonth!.deposits.gt(0) && lastMonth!.loans.gt(0)).toBe(true);
+      expect(Math.abs(lastMonth!.investments.minus(lastMonth!.putIn).toNumber())).toBeLessThan(40000);
     });
   }
 
   it('is already caught up, so opening it applies nothing', () => {
     const { report } = catchUp(sampleVault());
-    expect(report).toMatchObject({ emisApplied: 0, sipInstallments: 0, pendingSips: [] });
+    expect(report).toMatchObject({ emisApplied: 0, sipInstallments: 0 });
   });
 });

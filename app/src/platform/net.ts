@@ -65,7 +65,6 @@ export async function request(url: string, note: NetNote, init?: RequestInit): P
   }
 }
 
-/** The answer as text. */
 export async function getText(url: string, note: NetNote, init?: RequestInit): Promise<string> {
   const res = await request(url, note, init);
   if (!res.ok) throw new Error(`${note.to} answered ${res.status}`);

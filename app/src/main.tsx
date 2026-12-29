@@ -10,5 +10,5 @@ createRoot(document.getElementById('root')!).render(
 );
 
 if (import.meta.env.PROD) {
-  import('./ui/pwa').then(m => m.registerPwa());
+  void import('./ui/pwa').then(m => m.registerPwa());
 }

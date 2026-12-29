@@ -1,7 +1,7 @@
 import { catchUp } from '../domain/catchUp';
 import { addDays, addMonths, dayInMonth, nowStamp, today, type ISODate } from '../domain/dates';
 import { newLoanFields } from '../domain/loans';
-import { netWorth } from '../domain/networth';
+import { computePosition } from '../domain/portfolio';
 import { create } from '../domain/records';
 import type { Entry, Goal, Holding, Loan, Owner, Recurring, Sip, Snapshot, Txn, VaultData } from '../domain/types';
 import { emptyVault } from '../vault/schema';
@@ -26,18 +26,20 @@ interface SampleHolding {
   lots: [number, number, number][];
   /** [days ago, units, sale price] */
   sold?: [number, number, number];
+  /** [rate, months until it matures] */
+  deposit?: [number, number];
 }
 
 const SPOUSE = 'sample-spouse';
 
 const HOLDINGS: SampleHolding[] = [
-  { name: 'Parag Parikh Flexi Cap Fund Direct Growth', type: 'MUTUAL_FUND', taxClass: 'EQUITY', folio: '10234567', nominee: 'Ananya Mehta', price: 84.2, lots: [[34, 900, 62.1], [21, 500, 70.4], [11, 300, 78.9]], sold: [18, 250, 83.1] },
+  { name: 'Parag Parikh Flexi Cap Fund Direct Growth', type: 'MUTUAL_FUND', taxClass: 'EQUITY', folio: '10234567', nominee: 'Ananya Mehta', price: 84.2, lots: [[34, 900, 62.1], [21, 500, 70.4], [11, 300, 78.9]], sold: [75, 250, 80.2] },
   { name: 'UTI Nifty 50 Index Fund Direct Growth', type: 'MUTUAL_FUND', taxClass: 'EQUITY', folio: '50981234', nominee: 'Ananya Mehta', price: 168.4, lots: [[39, 700, 118.3], [18, 350, 149.7]] },
   { name: 'HDFC Mid-Cap Opportunities Fund Direct Growth', type: 'MUTUAL_FUND', taxClass: 'EQUITY', folio: '77120345', price: 212.5, lots: [[31, 600, 151.2], [13, 250, 189.8]] },
   { name: 'Nippon India Nifty BeES', type: 'ETF', taxClass: 'EQUITY', symbol: 'NIFTYBEES', price: 279.6, lots: [[28, 120, 245.5]] },
   { name: 'Infosys', type: 'STOCK', taxClass: 'EQUITY', symbol: 'INFY', price: 1612, lots: [[32, 40, 1425]] },
   { owner: SPOUSE, name: 'Sovereign Gold Bond', type: 'GOLD', taxClass: 'OTHER', nominee: 'Rohan Mehta', price: 9150, lots: [[26, 12, 6210]] },
-  { owner: SPOUSE, name: 'SBI Fixed Deposit', type: 'FD', taxClass: 'DEBT', nominee: 'Rohan Mehta', price: 107100, lots: [[12, 1, 100000]] },
+  { owner: SPOUSE, name: 'SBI Fixed Deposit', type: 'FD', taxClass: 'DEBT', nominee: 'Rohan Mehta', price: 1, lots: [[12, 100000, 1]], deposit: [7.1, 12] },
 ];
 
 /** [holding index, monthly amount] */
@@ -72,7 +74,9 @@ export function sampleVault(now: ISODate = today()): VaultData {
   const holdingIds = HOLDINGS.map(f => {
     const h = create<Holding>({
       ownerId: f.owner ?? 'self', name: f.name, type: f.type, taxClass: f.taxClass, symbol: f.symbol, folio: f.folio, nominee: f.nominee,
-      currentPrice: String(f.price), priceDate: now,
+      ...(f.deposit
+        ? { deposit: { kind: 'FD' as const, rate: String(f.deposit[0]), maturityDate: addMonths(now, f.deposit[1]) } }
+        : { currentPrice: String(f.price), priceDate: now }),
     });
     data.holdings.push(h);
     const trade = (kind: 'BUY' | 'SELL', date: ISODate, units: number, price: number) =>
@@ -82,7 +86,6 @@ export function sampleVault(now: ISODate = today()): VaultData {
     return h.id;
   });
 
-  // SIPs on the 10th, with the last six instalments already recorded.
   const thisTenth = dayInMonth(now, 10);
   const lastTenth = thisTenth <= now ? thisTenth : addMonths(thisTenth, -1);
   const sipIds = SIPS.map(([i, amount]) => {
@@ -102,7 +105,6 @@ export function sampleVault(now: ISODate = today()): VaultData {
     return sip.id;
   });
 
-  // A car loan that is well into repayment.
   const loanStart = dayInMonth(addMonths(now, -33), 5);
   data.loans.push({
     ...create<Loan>({
@@ -141,19 +143,35 @@ export function sampleVault(now: ISODate = today()): VaultData {
   data.settings.lastExportAt = nowStamp();
   data.settings.lastPriceRefreshAt = nowStamp();
 
-  // Bring EMIs, salary and bills up to date the way the app does on open, then build a history
-  // that ends where today's net worth is, so the chart has no jump at the right edge.
+  // Everything was added on its own date, so no month looks as if it all arrived at once.
+  data.txns = data.txns.map(t => ({ ...t, createdAt: stamp(t.date) }));
+  data.holdings = data.holdings.map((h, i) => ({ ...h, createdAt: stamp(addMonths(now, -HOLDINGS[i].lots[0][0])) }));
+
+  // Bring EMIs, salary and bills up to date the way the app does on open, then work out the days before
+  // from the same transactions, with prices that rise slowly up to today's.
   const caught = catchUp(data, now).data;
-  const target = netWorth(caught).netWorth.toNumber();
-  const days = 150;
+  const owed = caught.loanEvents.filter(e => e.balanceAfter).sort((a, b) => a.date.localeCompare(b.date));
   const history: Snapshot[] = [];
-  for (let i = days; i >= 1; i--) {
+  for (let i = 150; i >= 1; i--) {
     const date = addDays(now, -i);
-    const t = (days - i) / days;
-    const wobble = 1 + Math.sin(i / 6) * 0.012 * (1 - t);
-    const nw = target * (0.57 + 0.258 * t * t + 0.172 * t) * wobble;
-    const assets = nw + 300000;
-    history.push(create<Snapshot>({ id: `snap-${date}`, date, assets: assets.toFixed(2), liabilities: '300000.00', netWorth: nw.toFixed(2), invested: (assets * 0.78).toFixed(2), byType: {} }));
+    const prices = 1 - 0.07 * (i / 150) + Math.sin(i / 6) * 0.008 * Math.min(1, i / 20);
+    const parts = caught.owners.map(o => {
+      let investments = 0;
+      let deposits = 0;
+      for (const h of caught.holdings.filter(x => x.ownerId === o.id)) {
+        if (h.deposit) deposits += computePosition(h, caught.txns, date).value.toNumber();
+        else for (const t of caught.txns) if (t.holdingId === h.id && t.date <= date) investments += Number(t.units) * (t.kind === 'BUY' ? 1 : -1) * Number(h.currentPrice) * prices;
+      }
+      const loans = o.id === 'self' ? Number(owed.filter(e => e.date <= date).pop()?.balanceAfter ?? 0) : 0;
+      return [o.id, { investments, deposits, loans }] as const;
+    });
+    const sum = (k: 'investments' | 'deposits' | 'loans') => parts.reduce((s, [, p]) => s + p[k], 0);
+    const assets = sum('investments') + sum('deposits');
+    history.push(create<Snapshot>({
+      id: `snap-${date}`, date, assets: assets.toFixed(2), liabilities: sum('loans').toFixed(2), netWorth: (assets - sum('loans')).toFixed(2),
+      invested: (assets * 0.78).toFixed(2), byType: { FD: sum('deposits').toFixed(2) },
+      byOwner: Object.fromEntries(parts.map(([id, p]) => [id, { investments: p.investments.toFixed(2), deposits: p.deposits.toFixed(2), loans: p.loans.toFixed(2) }])),
+    }));
   }
   return { ...caught, snapshots: [...history, ...caught.snapshots] };
 }

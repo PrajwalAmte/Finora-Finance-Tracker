@@ -1,3 +1,4 @@
+import type * as PdfJs from 'pdfjs-dist';
 import { ImportError } from './types';
 
 interface TextItem {
@@ -6,9 +7,7 @@ interface TextItem {
   width: number;
 }
 
-type PdfJs = typeof import('pdfjs-dist');
-
-let pdfjsPromise: Promise<PdfJs> | null = null;
+let pdfjsPromise: Promise<typeof PdfJs> | null = null;
 
 /**
  * Load pdf.js lazily: it is large and only needed when the user imports a PDF.
@@ -18,10 +17,10 @@ let pdfjsPromise: Promise<PdfJs> | null = null;
  * browser and fails on every PDF elsewhere with errors like "toHex is not a function", which is
  * what an older phone hits.
  */
-async function loadPdfJs(): Promise<PdfJs> {
+async function loadPdfJs(): Promise<typeof PdfJs> {
   if (!pdfjsPromise) {
     pdfjsPromise = (async () => {
-      const pdfjs = (await import('pdfjs-dist/legacy/build/pdf.mjs')) as unknown as PdfJs;
+      const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
       // Tests run in Node, where pdf.js uses its built-in fake worker.
       if (import.meta.env.MODE !== 'test') {
         const worker = await import('pdfjs-dist/legacy/build/pdf.worker.min.mjs?url');

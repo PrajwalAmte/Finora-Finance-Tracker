@@ -1,8 +1,16 @@
-import type { AssetType, Owner } from '../domain/types';
+import type { CalendarKind } from '../domain/planner/calendar';
+import type { AssetType, DepositKind, Holding, Owner } from '../domain/types';
+
+/** The same share can be with two brokers, so a list where that matters names the broker too. */
+export const nameWithBroker = (h: Holding) => [h.name, h.broker].filter(Boolean).join(' · ');
 
 export const TYPE_LABEL: Record<AssetType, string> = {
-  MUTUAL_FUND: 'Mutual funds', STOCK: 'Stocks', ETF: 'ETFs', BOND: 'Bonds', GOLD: 'Gold', FD: 'Fixed deposits', OTHER: 'Other',
+  MUTUAL_FUND: 'Mutual funds', STOCK: 'Stocks', ETF: 'ETFs', BOND: 'Bonds', GOLD: 'Gold', FD: 'Deposits', OTHER: 'Other',
 };
+
+export const DEPOSIT_LABEL: Record<DepositKind, string> = { FD: 'Fixed deposit', RD: 'Recurring deposit', EPF: 'EPF', PPF: 'PPF' };
+
+export const CALENDAR_LABEL: Record<CalendarKind, string> = { EMI: 'EMI', SIP: 'SIP', DEPOSIT: 'Deposit', BILL: 'Bill', INCOME: 'Income' };
 
 export const RELATION_LABEL: Record<Owner['relation'], string> = { SELF: 'Me', SPOUSE: 'Spouse', PARENT: 'Parent', CHILD: 'Child', OTHER: 'Other' };
 

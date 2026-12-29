@@ -55,7 +55,7 @@ export function normalize(raw: unknown, deviceId: string): VaultData {
   if (!raw || typeof raw !== 'object') throw new Error('Vault data is not an object');
   const input = raw as Record<string, unknown>;
   const base = emptyVault(deviceId);
-  const out = { ...base } as VaultData;
+  const out = { ...base };
   for (const name of COLLECTIONS) {
     const list = input[name];
     if (list === undefined) continue;
@@ -71,7 +71,7 @@ export function normalize(raw: unknown, deviceId: string): VaultData {
     out.settings = { ...base.settings, ...(input.settings as Partial<Settings>) };
   }
   if (input.meta && typeof input.meta === 'object') {
-    out.meta = { ...base.meta, ...(input.meta as object), schemaVersion: SCHEMA_VERSION };
+    out.meta = { ...base.meta, ...(input.meta), schemaVersion: SCHEMA_VERSION };
   }
   if (!out.owners.some(o => o.id === SELF_OWNER_ID)) out.owners = [...base.owners, ...out.owners];
   return out;

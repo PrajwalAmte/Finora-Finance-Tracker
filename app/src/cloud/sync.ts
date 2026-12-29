@@ -6,9 +6,7 @@ import { ConflictError, type CloudStorage } from './types';
 
 export interface SyncIO {
   storage: CloudStorage;
-  /** Current local data. */
   local(): VaultData;
-  /** Replace local data with the merged result. */
   apply(data: VaultData): void;
   /** The passphrase or recovery code changed on this device and the cloud copy does not have it yet. */
   keysChanged: boolean;
@@ -19,9 +17,9 @@ export interface SyncIO {
 }
 
 type SyncResult =
-  | { kind: 'synced'; rev: string; pulled: number; pushed: boolean }
+  | { kind: 'synced'; pulled: number; pushed: boolean }
   /** The cloud already holds a different Finora vault (created elsewhere with another key). */
-  | { kind: 'foreign'; rev: string; remoteUpdatedAt: string };
+  | { kind: 'foreign'; rev: string };
 
 const changes = (t: { added: number; updated: number; deleted: number }) => t.added + t.updated + t.deleted;
 
@@ -43,7 +41,7 @@ export async function syncOnce(io: SyncIO, maxAttempts = 4): Promise<SyncResult>
     if (remote) {
       const { file, vault } = decodeCloudFile(remote.bytes);
       const remoteData = await io.open(vault);
-      if (!remoteData) return { kind: 'foreign', rev: remote.rev, remoteUpdatedAt: file.updatedAt };
+      if (!remoteData) return { kind: 'foreign', rev: remote.rev };
       const incoming = merge(data, remoteData);
       pulled = changes(incoming.totals);
       if (pulled || incoming.settingsUpdated) {
@@ -52,11 +50,11 @@ export async function syncOnce(io: SyncIO, maxAttempts = 4): Promise<SyncResult>
       }
       const outgoing = merge(remoteData, data);
       if (!io.keysChanged) keyring = file.keyring;
-      if (!io.keysChanged && !changes(outgoing.totals) && !outgoing.settingsUpdated) return { kind: 'synced', rev: remote.rev, pulled, pushed: false };
+      if (!io.keysChanged && !changes(outgoing.totals) && !outgoing.settingsUpdated) return { kind: 'synced', pulled, pushed: false };
     }
     try {
-      const rev = await io.storage.upload(await io.seal(data, keyring), remote?.rev ?? null);
-      return { kind: 'synced', rev, pulled, pushed: true };
+      await io.storage.upload(await io.seal(data, keyring), remote?.rev ?? null);
+      return { kind: 'synced', pulled, pushed: true };
     } catch (e) {
       if (e instanceof ConflictError && attempt < maxAttempts) continue;
       throw e;
@@ -65,6 +63,6 @@ export async function syncOnce(io: SyncIO, maxAttempts = 4): Promise<SyncResult>
 }
 
 /** Overwrite whatever is in the cloud with this device's vault (after the user confirms). */
-export async function replaceRemote(io: SyncIO, rev: string | null): Promise<string> {
-  return io.storage.upload(await io.seal(io.local()), rev);
+export async function replaceRemote(io: SyncIO, rev: string | null): Promise<void> {
+  await io.storage.upload(await io.seal(io.local()), rev);
 }

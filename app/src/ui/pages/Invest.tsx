@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { FileUp, LineChart, Plus, Receipt, RefreshCw, Repeat } from 'lucide-react';
 import { Button } from '../components/Button';
@@ -7,7 +7,7 @@ import { HeroCard, Empty, IconButton, List, Money, Panel, PrivacyToggle, Row, Sc
 import { HoldingSheet } from '../components/HoldingSheet';
 import { SipSheet } from '../components/SipSheet';
 import { useData, usePositions, useStore, useVault } from '../vault';
-import { summarize } from '../../domain/portfolio';
+import { summarize, type Position } from '../../domain/portfolio';
 import { live } from '../../domain/records';
 import { nextInstallment, sipInvested } from '../../domain/sips';
 import type { AssetType, Sip } from '../../domain/types';
@@ -17,8 +17,14 @@ import { toast } from '../toast';
 import { useOpenParam } from '../openParam';
 import { OwnerChips, useOwner } from '../owner';
 import { daysBetween, stampDate, today } from '../../domain/dates';
-import { TYPE_LABEL } from '../labels';
+import { nameWithBroker, TYPE_LABEL } from '../labels';
 import { assetVisual, calendarVisual, rowIcon } from '../visuals';
+
+function rowDetails(p: Position): string {
+  const { broker, folio, deposit } = p.holding;
+  if (deposit) return [deposit.kind, `${deposit.rate}%`, deposit.maturityDate && `${deposit.maturityDate <= today() ? 'matured' : 'matures'} ${day(deposit.maturityDate)}`].filter(Boolean).join(' · ');
+  return [p.hasEstimated && 'includes estimated SIPs', broker, folio && `Folio ${folio}`, `XIRR ${xirrPct(p.xirr)}`].filter(Boolean).join(' · ');
+}
 
 export default function InvestPage() {
   const data = useData();
@@ -27,14 +33,17 @@ export default function InvestPage() {
   const navigate = useNavigate();
   const { ownerId } = useOwner();
   const [hidden] = usePrivacy();
-  const [adding, setAdding] = useState(false);
+  const [adding, setAdding] = useState<AssetType | null>(null);
   const [sipSheet, setSipSheet] = useState<{ sip?: Sip } | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const { demo } = useVault();
-  useOpenParam(what => { if (what === 'sip') setSipSheet({}); });
+  useOpenParam(what => {
+    if (what === 'sip') setSipSheet({});
+    if (what === 'deposit') setAdding('FD');
+  });
 
   const positions = useMemo(() => all.filter(p => (!ownerId || p.holding.ownerId === ownerId) && p.units.gt(0)), [all, ownerId]);
-  const summary = useMemo(() => summarize(positions, data.txns), [positions, data.txns]);
+  const summary = useMemo(() => summarize(positions), [positions]);
   const groups = useMemo(() => {
     const m = new Map<AssetType, typeof positions>();
     for (const p of [...positions].sort((a, b) => b.value.cmp(a.value))) {
@@ -45,7 +54,7 @@ export default function InvestPage() {
     return [...m.entries()];
   }, [positions]);
   const sips = live(data.sips).filter(s => !ownerId || s.ownerId === ownerId);
-  const closed = all.filter(p => p.units.lte(0) && p.realizedLots.length > 0 && (!ownerId || p.holding.ownerId === ownerId));
+  const closed = all.filter(p => p.units.lte(0) && (p.realizedLots.length > 0 || p.holding.deposit) && (!ownerId || p.holding.ownerId === ownerId));
 
   const refresh = async () => {
     if (demo) {
@@ -75,7 +84,7 @@ export default function InvestPage() {
       actions={<>
         <IconButton label="Refresh prices" onClick={refresh}><RefreshCw size={20} className={refreshing ? 'animate-spin' : ''} /></IconButton>
         <PrivacyToggle />
-        <IconButton label="Add investment" onClick={() => setAdding(true)}><Plus size={22} /></IconButton>
+        <IconButton label="Add investment" onClick={() => setAdding('MUTUAL_FUND')}><Plus size={22} /></IconButton>
       </>}
     >
       <OwnerChips />
@@ -83,7 +92,7 @@ export default function InvestPage() {
         <Empty
           icon={<LineChart />} title="No investments yet"
           body="Import a statement to add everything at once, or add one by hand."
-          action={<><Button iconLeft={<FileUp size={18} />} onClick={() => navigate('/invest/import')}>Import statement</Button><Button variant="outline" onClick={() => setAdding(true)}>Add one</Button></>}
+          action={<><Button iconLeft={<FileUp size={18} />} onClick={() => navigate('/invest/import')}>Import statement</Button><Button variant="outline" onClick={() => setAdding('MUTUAL_FUND')}>Add one</Button></>}
         />
       ) : (
         <>
@@ -116,7 +125,7 @@ export default function InvestPage() {
                     {...rowIcon(assetVisual(p.holding.type))}
                     onClick={() => navigate(`/invest/${p.holding.id}`)}
                     title={p.holding.name}
-                    subtitle={[p.hasEstimated && 'includes estimated SIPs', p.holding.folio && `Folio ${p.holding.folio}`, `XIRR ${xirrPct(p.xirr)}`].filter(Boolean).join(' · ')}
+                    subtitle={rowDetails(p)}
                     trailing={<Money value={p.value} short />}
                     trailingSub={<span className={tone(p.unrealized)}>{pct(p.unrealizedPct)}</span>}
                   />
@@ -148,14 +157,14 @@ export default function InvestPage() {
       </Section>
 
       {closed.length > 0 && (
-        <Section title="Sold">
+        <Section title={closed.some(p => p.holding.deposit) ? 'Sold or closed' : 'Sold'}>
           <List>
-            {closed.map(p => <Row key={p.holding.id} onClick={() => navigate(`/invest/${p.holding.id}`)} title={p.holding.name} trailing={<Money value={p.realized} short signed className={tone(p.realized)} />} trailingSub={<span className="text-neutral-500">realised</span>} />)}
+            {closed.map(p => <Row key={p.holding.id} onClick={() => navigate(`/invest/${p.holding.id}`)} title={nameWithBroker(p.holding)} trailing={<Money value={p.realized.plus(p.holding.deposit ? p.dividends : 0)} short signed className={tone(p.realized)} />} trailingSub={<span className="text-neutral-500">{p.holding.deposit ? 'interest' : 'realised'}</span>} />)}
           </List>
         </Section>
       )}
 
-      <HoldingSheet open={adding} onClose={() => setAdding(false)} />
+      <HoldingSheet open={!!adding} startWith={adding ?? undefined} onClose={() => setAdding(null)} />
       <SipSheet open={!!sipSheet} onClose={() => setSipSheet(null)} sip={sipSheet?.sip} />
     </Screen>
   );

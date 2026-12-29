@@ -1,8 +1,9 @@
 import { D, Decimal, ZERO, type DecInput } from './money';
 import { daysBetween, today, type ISODate } from './dates';
 import { live } from './records';
+import { depositPosition } from './deposits';
 import { xirr, type CashFlow } from './xirr';
-import type { AssetType, Holding, Txn, VaultData } from './types';
+import type { Holding, Txn, VaultData } from './types';
 
 interface Lot {
   txnId: string;
@@ -14,15 +15,12 @@ interface Lot {
 
 /** One FIFO match between a sale and the lot it consumed. */
 export interface RealizedLot {
-  holdingId: string;
-  sellTxnId: string;
   sellDate: ISODate;
   buyDate: ISODate;
   units: Decimal;
   cost: Decimal;
   /** Sale value net of sale charges, apportioned to this lot. */
   proceeds: Decimal;
-  salePricePerUnit: Decimal;
   gain: Decimal;
 }
 
@@ -40,6 +38,8 @@ export interface Position {
   dividends: Decimal;
   lots: Lot[];
   realizedLots: RealizedLot[];
+  /** Money paid (negative) and received, without today's value. */
+  flows: CashFlow[];
   xirr: number | null;
   firstBuy?: ISODate;
   /** A sale exceeded the units held; usually means missing buy history. */
@@ -55,6 +55,7 @@ export function sortTxns(txns: Txn[]): Txn[] {
 }
 
 export function computePosition(holding: Holding, txns: Txn[], asOf: ISODate = today()): Position {
+  if (holding.deposit) return depositPosition(holding, txns, asOf);
   const sorted = sortTxns(live(txns).filter(t => t.holdingId === holding.id && t.date <= asOf));
   const lots: Lot[] = [];
   const realizedLots: RealizedLot[] = [];
@@ -86,8 +87,7 @@ export function computePosition(holding: Holding, txns: Txn[], asOf: ISODate = t
         const cost = take.times(lot.costPerUnit);
         const proceeds = take.times(perUnit);
         realizedLots.push({
-          holdingId: holding.id, sellTxnId: t.id, sellDate: t.date, buyDate: lot.date,
-          units: take, cost, proceeds, salePricePerUnit: perUnit, gain: proceeds.minus(cost),
+          sellDate: t.date, buyDate: lot.date, units: take, cost, proceeds, gain: proceeds.minus(cost),
         });
         lot.units = lot.units.minus(take);
         remaining = remaining.minus(take);
@@ -112,7 +112,6 @@ export function computePosition(holding: Holding, txns: Txn[], asOf: ISODate = t
   const value = unitsHeld.times(price);
   const unrealized = value.minus(invested);
   const realized = realizedLots.reduce((s, r) => s.plus(r.gain), ZERO);
-  if (value.gt(0)) flows.push({ date: asOf, amount: value.toNumber() });
 
   return {
     holding,
@@ -127,7 +126,8 @@ export function computePosition(holding: Holding, txns: Txn[], asOf: ISODate = t
     dividends,
     lots,
     realizedLots,
-    xirr: xirr(flows),
+    flows,
+    xirr: xirr(value.gt(0) ? [...flows, { date: asOf, amount: value.toNumber() }] : flows),
     firstBuy: sorted.find(t => t.kind === 'BUY')?.date,
     oversold,
     hasEstimated: sorted.some(t => t.estimated),
@@ -148,40 +148,24 @@ interface PortfolioSummary {
   invested: Decimal;
   unrealized: Decimal;
   unrealizedPct: number;
-  realized: Decimal;
-  dividends: Decimal;
   xirr: number | null;
-  byType: Record<AssetType, Decimal>;
   count: number;
 }
 
-export function summarize(positions: Position[], txns: Txn[], asOf: ISODate = today()): PortfolioSummary {
-  const ids = new Set(positions.map(p => p.holding.id));
-  const flows: CashFlow[] = [];
-  for (const t of live(txns)) {
-    if (!ids.has(t.holdingId) || t.date > asOf) continue;
-    const charges = D(t.charges);
-    if (t.kind === 'BUY') flows.push({ date: t.date, amount: -D(t.amount).plus(charges).toNumber() });
-    else if (t.kind === 'SELL') flows.push({ date: t.date, amount: D(t.amount).minus(charges).toNumber() });
-    else flows.push({ date: t.date, amount: D(t.amount).toNumber() });
-  }
+export function summarize(positions: Position[], asOf: ISODate = today()): PortfolioSummary {
+  const flows = positions.flatMap(p => p.flows);
   const value = positions.reduce((s, p) => s.plus(p.value), ZERO);
   if (value.gt(0)) flows.push({ date: asOf, amount: value.toNumber() });
 
   const invested = positions.reduce((s, p) => s.plus(p.invested), ZERO);
   const unrealized = value.minus(invested);
-  const byType = {} as Record<AssetType, Decimal>;
-  for (const p of positions) byType[p.holding.type] = (byType[p.holding.type] ?? ZERO).plus(p.value);
 
   return {
     value,
     invested,
     unrealized,
     unrealizedPct: invested.gt(0) ? unrealized.div(invested).times(100).toNumber() : 0,
-    realized: positions.reduce((s, p) => s.plus(p.realized), ZERO),
-    dividends: positions.reduce((s, p) => s.plus(p.dividends), ZERO),
     xirr: xirr(flows),
-    byType,
     count: positions.filter(p => p.units.gt(0)).length,
   };
 }

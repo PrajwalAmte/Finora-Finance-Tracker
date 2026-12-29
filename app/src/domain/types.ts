@@ -20,6 +20,28 @@ export type AssetType = 'MUTUAL_FUND' | 'STOCK' | 'ETF' | 'BOND' | 'GOLD' | 'FD'
 /** How capital gains are taxed. Drives holding-period and rate lookups in the tax rules table. */
 export type TaxClass = 'EQUITY' | 'DEBT' | 'OTHER';
 
+export type DepositKind = 'FD' | 'RD' | 'EPF' | 'PPF';
+
+/** What a deposit's value is worked out from. Money in and out are its transactions. */
+export interface Deposit {
+  kind: DepositKind;
+  /** Percent a year. */
+  rate: Dec;
+  maturityDate?: ISODate;
+  /** The bank pays the interest out instead of adding it. */
+  paidOut?: boolean;
+  /** Goes in every month after `monthlyFrom`, on the same day of the month. */
+  monthly?: Dec;
+  monthlyFrom?: ISODate;
+  /** The real balance on a day, from a passbook or a renewal. The rate counts from there. */
+  balance?: Dec;
+  balanceDate?: ISODate;
+  /** When it was typed in, to tell which of that day's transactions it already has. */
+  balanceSetAt?: string;
+  /** What it was saved as until its rate was added, if it is older than that. */
+  earlier?: { type: AssetType; until: ISODate };
+}
+
 export interface Holding extends Base {
   ownerId: string;
   name: string;
@@ -30,14 +52,17 @@ export interface Holding extends Base {
   schemeCode?: string;
   folio?: string;
   broker?: string;
+  /** Date of the last file from that broker that listed it. */
+  brokerAsOf?: ISODate;
   amc?: string;
+  /** Set for FD, RD, EPF and PPF, all of type 'FD'. One of that type without it is from before these existed. */
+  deposit?: Deposit;
   /** Latest known price per unit. */
   currentPrice?: Dec;
   priceDate?: ISODate;
   /** Fair market value per unit on 31 Jan 2018, for grandfathered equity bought before 1 Feb 2018. */
   fmv2018?: Dec;
   nominee?: string;
-  notes?: string;
   importSource?: string;
 }
 
@@ -54,6 +79,8 @@ export interface Txn extends Base {
   amount: Dec;
   charges?: Dec;
   sipId?: string;
+  /** Closes a deposit, whatever its value was worked out to be. */
+  closes?: boolean;
   /** True when recorded automatically at an approximate NAV; a statement import replaces it. */
   estimated?: boolean;
   source?: 'MANUAL' | 'SIP_AUTO' | 'IMPORT';
@@ -101,10 +128,9 @@ export interface Loan extends Base {
   balance: Dec;
   balanceAsOf: ISODate;
   closedAt?: ISODate;
-  notes?: string;
 }
 
-type LoanEventKind = 'EMI' | 'PREPAYMENT' | 'RATE_CHANGE';
+type LoanEventKind = 'EMI' | 'PREPAYMENT';
 
 export interface LoanEvent extends Base {
   loanId: string;
@@ -114,14 +140,12 @@ export interface LoanEvent extends Base {
   interest?: Dec;
   principal?: Dec;
   balanceAfter?: Dec;
-  newRate?: Dec;
   auto?: boolean;
 }
 
 export type EntryKind = 'EXPENSE' | 'INCOME';
 type EntrySource = 'MANUAL' | 'QUICK_ADD' | 'IMPORT' | 'RECURRING';
 
-/** A cash movement: an expense or an income. */
 export interface Entry extends Base {
   ownerId: string;
   kind: EntryKind;
@@ -164,6 +188,14 @@ export interface MerchantRule extends Base {
   hits: number;
 }
 
+/** What net worth is made of. */
+export interface NetWorthParts<T> {
+  investments: T;
+  deposits: T;
+  /** Still owed, as a positive amount. */
+  loans: T;
+}
+
 export interface Snapshot extends Base {
   date: ISODate;
   assets: Dec;
@@ -171,6 +203,8 @@ export interface Snapshot extends Base {
   netWorth: Dec;
   invested: Dec;
   byType: Record<string, Dec>;
+  /** The same for each family member. Older snapshots do not have it. */
+  byOwner?: Record<string, NetWorthParts<Dec>>;
 }
 
 export interface Settings {

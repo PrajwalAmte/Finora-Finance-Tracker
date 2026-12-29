@@ -1,11 +1,12 @@
-import { D, Decimal, ZERO } from './money';
-import { addMonths, daysBetween, financialYear, monthKey, monthStart, stampDate, today, type ISODate } from './dates';
+import { D, type Decimal, ZERO } from './money';
+import { addMonths, daysBetween, financialYear, formatDay, monthKey, monthStart, stampDate, today, type ISODate } from './dates';
 import { live } from './records';
+import { depositOn } from './deposits';
 import type { Position } from './portfolio';
 import { dueInstallments } from './sips';
 import { safeToSpend } from './planner/calendar';
 import { harvestSuggestions, taxReport } from './tax/capitalGains';
-import type { VaultData } from './types';
+import type { Holding, VaultData } from './types';
 
 type Severity = 'ALERT' | 'WARN' | 'TIP' | 'GOOD';
 
@@ -25,7 +26,6 @@ export function insights(data: VaultData, positions: Position[], { asOf = today(
   const out: Insight[] = [];
   const month = monthKey(asOf);
 
-  // 1. Category spend running hot vs the previous 3 months.
   const entries = live(data.entries).filter(e => e.kind === 'EXPENSE');
   const thisMonth = new Map<string, Decimal>();
   const prior = new Map<string, Decimal>();
@@ -49,7 +49,6 @@ export function insights(data: VaultData, positions: Position[], { asOf = today(
     }
   }
 
-  // 2. Safe-to-spend gone negative.
   const sts = safeToSpend(data, asOf);
   if (sts.income.gt(0) && sts.safe.lt(0)) {
     out.push({
@@ -60,7 +59,6 @@ export function insights(data: VaultData, positions: Position[], { asOf = today(
     });
   }
 
-  // 3. SIPs that fell due but were not recorded.
   for (const sip of live(data.sips)) {
     const due = dueInstallments(sip, asOf);
     if (due.length > 0 && !sip.autoRecord) {
@@ -73,7 +71,6 @@ export function insights(data: VaultData, positions: Position[], { asOf = today(
     }
   }
 
-  // 4. Loans finishing soon, and expensive loans.
   for (const loan of live(data.loans)) {
     if (loan.closedAt) continue;
     const bal = D(loan.balance);
@@ -96,12 +93,30 @@ export function insights(data: VaultData, positions: Position[], { asOf = today(
     }
   }
 
-  // 5. Concentration risk.
+  for (const { holding: h, units } of positions) {
+    const matures = h.deposit?.maturityDate;
+    if (!matures || units.lte(0) || daysBetween(asOf, matures) > 30) continue;
+    const worth = fmt(depositOn(h, data.txns, matures).value);
+    const done = matures <= asOf;
+    out.push({
+      key: `deposit-${done ? 'matured' : 'maturing'}-${h.id}-${matures}`, severity: done ? 'WARN' : 'TIP',
+      title: done ? `${h.name} has matured` : `${h.name} matures on ${formatDay(matures, 'd MMM')}`,
+      body: done ? `It came to about ${worth}. Close it, or update it if you renewed.` : `It will be worth about ${worth}. Decide whether to renew it.`,
+      route: `/invest/${h.id}`,
+    });
+  }
+
+  // One holding that is too much of the total. Not for deposits: a large EPF balance is normal.
   const total = positions.reduce((s, p) => s.plus(p.value), ZERO);
   if (total.gt(100000)) {
-    for (const p of positions) {
-      const share = p.value.div(total).times(100).toNumber();
-      if (share >= 30 && positions.length > 1) {
+    // The same share with two brokers is still one risk.
+    const same = (a: Holding, b: Holding) => a.id === b.id || (!!a.isin && a.isin === b.isin) || (!!a.symbol && a.symbol === b.symbol);
+    for (const [i, p] of positions.entries()) {
+      if (p.holding.type === 'FD') continue;
+      const all = positions.filter(x => same(x.holding, p.holding));
+      if (positions.indexOf(all[0]) !== i) continue;
+      const share = all.reduce((s, x) => s.plus(x.value), ZERO).div(total).times(100).toNumber();
+      if (share >= 30 && positions.length > all.length) {
         out.push({
           key: `concentration-${p.holding.id}-${month}`, severity: 'TIP',
           title: `${Math.round(share)}% of your portfolio is in one holding`,
@@ -112,7 +127,7 @@ export function insights(data: VaultData, positions: Position[], { asOf = today(
     }
   }
 
-  // 6. Tax-gain harvesting window, most useful in Jan–Mar before the financial year ends.
+  // Using up the tax-free limit matters most in January to March, before the financial year ends.
   const fy = financialYear(asOf);
   const report = taxReport(positions, fy, data.settings.slabRatePct);
   const harvest = harvestSuggestions(positions, report.exemptionLeft, asOf);
@@ -127,9 +142,8 @@ export function insights(data: VaultData, positions: Position[], { asOf = today(
     });
   }
 
-  // 7. Stale prices and overdue export.
   const lastRefresh = data.settings.lastPriceRefreshAt && stampDate(data.settings.lastPriceRefreshAt);
-  if (positions.length > 0 && (!lastRefresh || daysBetween(lastRefresh, asOf) > 7)) {
+  if (positions.some(p => p.holding.type !== 'FD') && (!lastRefresh || daysBetween(lastRefresh, asOf) > 7)) {
     out.push({
       key: `prices-${month}-${Math.floor(dayOfMonth / 7)}`, severity: 'TIP',
       title: 'Prices are more than a week old',

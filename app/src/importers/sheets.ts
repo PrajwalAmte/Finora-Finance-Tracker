@@ -6,17 +6,20 @@ import { ImportError, type BankPreview, type ParsedBankTxn, type ParsedHolding, 
 
 type Row = (string | number | Date | null | undefined)[];
 
-/** Read every sheet of an .xlsx/.xls/.csv as rows of cells. SheetJS handles all three formats. */
-function readRows(bytes: Uint8Array): { name: string; rows: Row[] }[] {
+/** Some CSV files write text as ="000123" so that Excel keeps its zeros. */
+const unquote = (v: Row[number]) => (typeof v === 'string' ? v.replace(/^="(.*)"$/, '$1') : v);
+
+function readRows(bytes: Uint8Array, raw = true): { name: string; rows: Row[] }[] {
   let wb: XLSX.WorkBook;
   try {
-    wb = XLSX.read(bytes, { type: 'array', cellDates: true, dense: true });
+    // `raw` keeps CSV and HTML cells as text. Otherwise SheetJS reads 03/12/2026 the American way, as 12 March.
+    wb = XLSX.read(bytes, { type: 'array', cellDates: true, dense: true, raw });
   } catch (e) {
     throw new ImportError(`Could not open the spreadsheet: ${(e as Error).message}`, 'UNREADABLE');
   }
   return wb.SheetNames.map(name => ({
     name,
-    rows: XLSX.utils.sheet_to_json<Row>(wb.Sheets[name], { header: 1, raw: true, defval: null, blankrows: false }),
+    rows: XLSX.utils.sheet_to_json<Row>(wb.Sheets[name], { header: 1, raw: true, defval: null, blankrows: false }).map(row => row.map(unquote)),
   }));
 }
 
@@ -26,14 +29,14 @@ function cellNumber(v: Row[number]): Decimal | null {
   if (v === null || v === undefined || v === '' || v === '-') return null;
   if (typeof v === 'number') return Number.isFinite(v) ? new Decimal(v) : null;
   const s = String(v).replace(/[₹$,\s]/g, '').replace(/^\((.*)\)$/, '-$1').replace(/(cr|dr)$/i, '');
-  if (!/^-?\d*\.?\d+$/.test(s)) return null;
+  if (!/^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i.test(s)) return null;
   return D(s);
 }
 
 function cellDate(v: Row[number]): string | null {
   if (v instanceof Date) return toISODate(v);
   if (typeof v === 'number' && v > 20000 && v < 80000) {
-    const d = XLSX.SSF.parse_date_code(v);
+    const d = (XLSX.SSF as { parse_date_code: (serial: number) => { y: number; m: number; d: number } | null }).parse_date_code(v);
     return d ? toISODate(new Date(d.y, d.m - 1, d.d)) : null;
   }
   const s = cellText(v);
@@ -59,8 +62,6 @@ function findColumn(rawHeader: string[], aliases: string[], taken: Set<number>):
   }
   return -1;
 }
-
-// ── Broker holdings (Zerodha, Groww, Upstox, ICICI, HDFC Sec, Angel, 5paisa, Kotak…) ─────
 
 const H = {
   isin: ['isin', 'isin code'],
@@ -179,8 +180,6 @@ export function parseHoldingsSheet(bytes: Uint8Array): StatementPreview {
   return { source: 'BROKER_SHEET', holdings, warnings };
 }
 
-// ── Bank statements ─────────────────────────────────────────────────────────
-
 const B = {
   date: ['txn date', 'transaction date', 'value date', 'posting date', 'trans date', 'tran date', 'date'],
   narration: ['narration', 'description', 'particulars', 'transaction details', 'transaction remarks', 'details', 'remarks', 'remark'],
@@ -193,11 +192,37 @@ const B = {
 
 const BANKS = ['HDFC', 'ICICI', 'SBI', 'State Bank', 'Axis', 'Kotak', 'Yes Bank', 'IndusInd', 'IDFC', 'Bank of Baroda', 'Canara', 'PNB', 'Union Bank', 'Federal', 'AU Small', 'RBL'];
 
+type BankColumns = Record<keyof typeof B, number>;
+
+function bankTxn(row: Row, cols: BankColumns): ParsedBankTxn | null {
+  const date = cellDate(row[cols.date]);
+  if (!date) return null;
+  const narration = cellText(row[cols.narration]).replace(/\s+/g, ' ');
+  const debit = cols.debit >= 0 ? cellNumber(row[cols.debit]) : null;
+  const credit = cols.credit >= 0 ? cellNumber(row[cols.credit]) : null;
+  const amount = cols.amount >= 0 ? cellNumber(row[cols.amount]) : null;
+  const balance = cols.balance >= 0 ? cellNumber(row[cols.balance]) : null;
+  const type = cols.type >= 0 ? cellText(row[cols.type]).toUpperCase() : '';
+  const rawAmount = cols.amount >= 0 ? cellText(row[cols.amount]).toUpperCase() : '';
+
+  let kind: 'EXPENSE' | 'INCOME';
+  let value: Decimal;
+  if (debit && debit.abs().gt(0)) { kind = 'EXPENSE'; value = debit.abs(); }
+  else if (credit && credit.abs().gt(0)) { kind = 'INCOME'; value = credit.abs(); }
+  else if (amount && !amount.isZero()) {
+    if (type.includes('CR') || rawAmount.endsWith('CR')) kind = 'INCOME';
+    else if (type.includes('DR') || rawAmount.endsWith('DR')) kind = 'EXPENSE';
+    else kind = amount.lt(0) ? 'EXPENSE' : 'INCOME';
+    value = amount.abs();
+  } else return null;
+
+  return { date, narration, amount: dec(value), kind, balance: balance ? dec(balance) : undefined };
+}
+
 export function parseBankSheet(bytes: Uint8Array): BankPreview {
-  const sheets = readRows(bytes);
-  const { rows } = sheets[0];
+  const [{ rows }] = readRows(bytes);
   let headerIdx = -1;
-  let cols: Record<keyof typeof B, number> | null = null;
+  let cols: BankColumns | null = null;
   for (let r = 0; r < Math.min(rows.length, 40); r++) {
     const header = rows[r].map(c => cellText(c).toLowerCase());
     const taken = new Set<number>();
@@ -223,33 +248,15 @@ export function parseBankSheet(bytes: Uint8Array): BankPreview {
 
   const head = rows.slice(0, headerIdx).flat().map(cellText).join(' ');
   const bankName = BANKS.find(b => head.toLowerCase().includes(b.toLowerCase()));
-  const warnings: string[] = [];
   const transactions: ParsedBankTxn[] = [];
-
-  for (const row of rows.slice(headerIdx + 1)) {
-    const date = cellDate(row[cols.date]);
-    if (!date) continue;
-    const narration = cellText(row[cols.narration]).replace(/\s+/g, ' ');
-    const debit = cols.debit >= 0 ? cellNumber(row[cols.debit]) : null;
-    const credit = cols.credit >= 0 ? cellNumber(row[cols.credit]) : null;
-    const amount = cols.amount >= 0 ? cellNumber(row[cols.amount]) : null;
-    const balance = cols.balance >= 0 ? cellNumber(row[cols.balance]) : null;
-    const type = cols.type >= 0 ? cellText(row[cols.type]).toUpperCase() : '';
-    const rawAmount = cols.amount >= 0 ? cellText(row[cols.amount]).toUpperCase() : '';
-
-    let kind: 'EXPENSE' | 'INCOME';
-    let value: Decimal;
-    if (debit && debit.abs().gt(0)) { kind = 'EXPENSE'; value = debit.abs(); }
-    else if (credit && credit.abs().gt(0)) { kind = 'INCOME'; value = credit.abs(); }
-    else if (amount && !amount.isZero()) {
-      if (type.includes('CR') || rawAmount.endsWith('CR')) kind = 'INCOME';
-      else if (type.includes('DR') || rawAmount.endsWith('DR')) kind = 'EXPENSE';
-      else kind = amount.lt(0) ? 'EXPENSE' : 'INCOME';
-      value = amount.abs();
-    } else continue;
-
-    transactions.push({ date, narration, amount: dec(value), kind, balance: balance ? dec(balance) : undefined });
+  const [{ rows: misreadRows }] = readRows(bytes, false);
+  for (let r = headerIdx + 1; r < rows.length; r++) {
+    const txn = bankTxn(rows[r], cols);
+    if (!txn) continue;
+    const misread = misreadRows.length === rows.length ? bankTxn(misreadRows[r], cols) : null;
+    if (misread && (misread.date !== txn.date || misread.narration !== txn.narration)) txn.misread = misread;
+    transactions.push(txn);
   }
   if (transactions.length === 0) throw new ImportError('No transactions were found in this statement.');
-  return { bankName, transactions, warnings };
+  return { bankName, transactions };
 }

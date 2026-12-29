@@ -12,8 +12,6 @@ export interface Connection {
   provider: ProviderId;
   account: string;
   tokens: Tokens;
-  /** Last revision this device uploaded or merged, to skip no-op work. */
-  lastRev?: string;
   lastSyncAt?: string;
   /** This device's passphrase and recovery code (see keyringId) when they were last uploaded. */
   keysSent?: string;

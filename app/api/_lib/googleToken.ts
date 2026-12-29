@@ -31,7 +31,7 @@ export async function exchangeGoogleToken(request: Request, env: GoogleEnv, fetc
 
   let body: { code?: unknown; codeVerifier?: unknown; redirectUri?: unknown; refreshToken?: unknown };
   try {
-    body = await request.json();
+    body = await request.json() as typeof body;
   } catch {
     return json(400, { error: 'bad_json' });
   }

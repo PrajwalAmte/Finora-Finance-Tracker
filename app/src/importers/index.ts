@@ -20,7 +20,7 @@ export async function parseInvestmentStatement(bytes: Uint8Array, password?: str
   return parseHoldingsSheet(bytes);
 }
 
-export async function parseBankStatement(bytes: Uint8Array): Promise<BankPreview> {
+export function parseBankStatement(bytes: Uint8Array): BankPreview {
   if (isPdf(bytes)) {
     throw new ImportError('Bank statement PDFs are not supported yet. Download the statement as Excel or CSV from net banking.', 'UNRECOGNISED');
   }

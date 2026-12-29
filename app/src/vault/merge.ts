@@ -50,7 +50,7 @@ function mergeList<T extends Base>(local: T[], incoming: T[], stats: CollectionS
 export function merge(local: VaultData, incoming: VaultData): MergePreview {
   const stats = {} as Record<CollectionName, CollectionStats>;
   const totals: CollectionStats = { added: 0, updated: 0, deleted: 0, keptLocal: 0 };
-  const data = { ...local } as VaultData;
+  const data = { ...local };
 
   for (const name of COLLECTIONS) {
     const s: CollectionStats = { added: 0, updated: 0, deleted: 0, keptLocal: 0 };

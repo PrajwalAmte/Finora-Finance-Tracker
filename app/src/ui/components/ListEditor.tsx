@@ -1,9 +1,9 @@
-import React, { useEffect, useState } from 'react';
+import type React from 'react';
+import { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
 import { Button } from './Button';
 import { Sheet } from './kit';
 
-/** Edit a plain list of names: categories, payment methods. */
 export const ListEditor: React.FC<{ open: boolean; onClose: () => void; title: string; items: string[]; onSave: (items: string[]) => void }> = ({ open, onClose, title, items, onSave }) => {
   const [list, setList] = useState(items);
   const [value, setValue] = useState('');

@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import type React from 'react';
+import { useState } from 'react';
 import { ChevronRight } from 'lucide-react';
 import { Button } from '../components/Button';
 import { FeatureList, FeatureRow } from '../components/FeatureList';
@@ -10,7 +11,6 @@ import { features } from '../features';
 import { toast } from '../toast';
 import { useVault } from '../vault';
 
-/** The features that say the most about Finora, shown before anything is asked. */
 const HIGHLIGHTS = ['import', 'gains', 'quick-add', 'prepay', 'safe', 'emergency'];
 
 /**
