@@ -44,7 +44,7 @@ const NetWorthChart: React.FC<{ series: { date: string; value: number }[] }> = (
             <Tooltip
               cursor={{ stroke: 'rgba(116,102,241,0.3)' }}
               contentStyle={{ background: '#1c1c22', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 12, color: '#fff', fontSize: 12 }}
-              formatter={(v: number) => [inrShort(v), 'Net worth']}
+              formatter={v => [inrShort(Number(v)), 'Net worth']}
               labelFormatter={(_, p: readonly { payload?: { date: string } }[]) => (p[0]?.payload ? day(p[0].payload.date) : '')}
             />
           )}

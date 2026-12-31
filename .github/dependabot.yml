@@ -13,5 +13,8 @@ updates:
     schedule: { interval: weekly }
     open-pull-requests-limit: 5
     groups:
+      # React's packages only install when their versions match.
+      react:
+        patterns: [react, react-dom, "@types/react", "@types/react-dom"]
       minor-and-patch:
         update-types: [minor, patch]
