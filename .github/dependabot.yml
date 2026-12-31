@@ -12,9 +12,16 @@ updates:
     directory: /app
     schedule: { interval: weekly }
     open-pull-requests-limit: 5
+    # Node's types stay on the major that runs the app (engines in app/package.json).
+    ignore:
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
     groups:
       # React's packages only install when their versions match.
       react:
         patterns: [react, react-dom, "@types/react", "@types/react-dom"]
+      # The linter and its plugins only install when their versions agree.
+      eslint:
+        patterns: [eslint, "@eslint/js", eslint-plugin-react-hooks, typescript-eslint]
       minor-and-patch:
         update-types: [minor, patch]

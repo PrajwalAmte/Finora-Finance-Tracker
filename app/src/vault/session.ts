@@ -72,7 +72,7 @@ class VaultSession {
       if (!bytes) return null;
       return JSON.parse(await decryptVault(this.key!, bytes)) as unknown;
     };
-    let raw: unknown = null;
+    let raw: unknown;
     try {
       raw = await tryRead(VAULT);
     } catch {
