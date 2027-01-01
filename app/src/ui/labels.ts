@@ -10,7 +10,7 @@ export const TYPE_LABEL: Record<AssetType, string> = {
 
 export const DEPOSIT_LABEL: Record<DepositKind, string> = { FD: 'Fixed deposit', RD: 'Recurring deposit', EPF: 'EPF', PPF: 'PPF' };
 
-export const CALENDAR_LABEL: Record<CalendarKind, string> = { EMI: 'EMI', SIP: 'SIP', DEPOSIT: 'Deposit', BILL: 'Bill', INCOME: 'Income' };
+export const CALENDAR_LABEL: Record<CalendarKind, string> = { EMI: 'EMI', SIP: 'SIP', DEPOSIT: 'Deposit', BILL: 'Bill', CARD: 'Card bill', INCOME: 'Income' };
 
 export const RELATION_LABEL: Record<Owner['relation'], string> = { SELF: 'Me', SPOUSE: 'Spouse', PARENT: 'Parent', CHILD: 'Child', OTHER: 'Other' };
 

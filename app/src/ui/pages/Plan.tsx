@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { Plus, Target } from 'lucide-react';
 import { GoalSheet } from '../components/GoalSheet';
 import { AmountField, HeroCard, List, Money, Panel, PrivacyToggle, Row, Screen, Section, Segmented, Stat } from '../components/kit';
@@ -8,7 +9,7 @@ import { D } from '../../domain/money';
 import { live } from '../../domain/records';
 import { safeToSpend, upcoming } from '../../domain/planner/calendar';
 import { goalProgress } from '../../domain/planner/goals';
-import type { EntryKind, Goal, Recurring } from '../../domain/types';
+import type { Goal, Recurring } from '../../domain/types';
 import { setSettings } from '../actions';
 import { cx, day } from '../format';
 import { CALENDAR_LABEL } from '../labels';
@@ -18,9 +19,10 @@ import { useOpenParam } from '../openParam';
 export default function PlanPage() {
   const data = useData();
   const store = useStore();
+  const navigate = useNavigate();
   const positions = usePositions();
   const [range, setRange] = useState<'30' | '90'>('30');
-  const [recurring, setRecurring] = useState<{ item?: Recurring; startWith?: EntryKind } | null>(null);
+  const [recurring, setRecurring] = useState<{ item?: Recurring; startWith?: Recurring['kind'] } | null>(null);
   const [goal, setGoal] = useState<{ goal?: Goal } | null>(null);
   useOpenParam(what => {
     if (what === 'income') setRecurring({ startWith: 'INCOME' });
@@ -63,7 +65,7 @@ export default function PlanPage() {
         ) : (
           <List>
             {items.map(i => (
-              <Row key={`${i.kind}-${i.refId}-${i.date}`} {...rowIcon(calendarVisual(i.kind))} title={i.title} subtitle={`${day(i.date, 'EEE dd MMM')} · ${CALENDAR_LABEL[i.kind]}`}
+              <Row key={`${i.kind}-${i.refId}-${i.date}`} onClick={i.kind === 'CARD' ? () => navigate(`/spend/cards/${i.refId}`) : undefined} {...rowIcon(calendarVisual(i.kind))} title={i.title} subtitle={`${day(i.date, 'EEE dd MMM')} · ${CALENDAR_LABEL[i.kind]}`}
                 trailing={<Money value={i.outflow ? i.amount.neg() : i.amount} className={i.outflow ? '' : 'text-success-600'} />} />
             ))}
           </List>

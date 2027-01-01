@@ -32,10 +32,11 @@ A private money tracker for India that runs in your browser and installs like an
 | **Tax-free limit** | Which units to sell and buy back to book long-term gains without tax. |
 | **One-line expenses** | Type `200 chai upi yesterday`. Finora fills in the date, method and category, and learns from your corrections. |
 | **Bank statement import** | Excel or CSV from net banking, sorted into categories, with duplicates left out. |
+| **Credit cards** | What you owe on each card and when it is due. Paying the bill is not counted as spending again. Bank statement import recognises most bill payments, also through CRED, and you can change any it gets wrong. |
 | **Loans** | The balance updates itself on every EMI date. Record prepayments to cut the tenure or the EMI. |
 | **Prepay or invest?** | Which one leaves you with more money, and the return at which they break even. |
 | **Safe to spend** | What is left this month after EMIs, SIPs, bills and savings. |
-| **Money calendar** | EMIs, SIPs, deposits, bills and income for the next 90 days. |
+| **Money calendar** | EMIs, SIPs, deposits, bills, card dues and income for the next 90 days. |
 | **Goals** | Link funds and SIPs to a goal to see if you are on track after inflation. |
 | **Family** | Each person’s investments, or everyone’s together. |
 | **Family emergency file** | One PDF of every investment, loan and nominee, with an optional password. |

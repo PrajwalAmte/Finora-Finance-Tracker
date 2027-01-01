@@ -5,10 +5,11 @@ import { catchUp } from '../../src/domain/catchUp';
 import { computePositions, summarize, type Position } from '../../src/domain/portfolio';
 import { netWorth } from '../../src/domain/networth';
 import { safeToSpend, upcoming } from '../../src/domain/planner/calendar';
+import { cardStatus } from '../../src/domain/cards';
 import { remainingSchedule, totals, inMoratorium, accrueBalance } from '../../src/domain/loans';
 import { harvestSuggestions, taxReport } from '../../src/domain/tax/capitalGains';
 import { financialYear } from '../../src/domain/dates';
-import type { VaultData } from '../../src/domain/types';
+import type { EntryKind, VaultData } from '../../src/domain/types';
 
 /** Rupees rounded to 2 places; the model sees plain numbers, never Decimal objects. */
 const r = (v: Decimal | string | number | null | undefined): number => Math.round(D(v).toNumber() * 100) / 100;
@@ -99,7 +100,7 @@ export function spending(data: VaultData, month: string = today().slice(0, 7)) {
   };
 }
 
-interface TxnFilter { from?: ISODate; to?: ISODate; category?: string; search?: string; kind?: 'EXPENSE' | 'INCOME'; limit?: number }
+interface TxnFilter { from?: ISODate; to?: ISODate; category?: string; search?: string; kind?: EntryKind; limit?: number }
 
 export function transactions(data: VaultData, f: TxnFilter = {}) {
   const q = f.search?.trim().toLowerCase();
@@ -112,11 +113,18 @@ export function transactions(data: VaultData, f: TxnFilter = {}) {
   const limit = Math.min(Math.max(f.limit ?? 50, 1), 200);
   return {
     matched: rows.length,
-    total: r(rows.reduce((s, e) => s.plus(e.kind === 'INCOME' ? D(e.amount) : D(e.amount).neg()), ZERO)),
-    totalNote: 'Net: income minus expenses over all matched rows.',
+    total: r(rows.filter(e => e.kind !== 'CARD_PAYMENT').reduce((s, e) => s.plus(e.kind === 'INCOME' ? D(e.amount) : D(e.amount).neg()), ZERO)),
+    totalNote: 'Net: income minus expenses over all matched rows. Credit card bill payments are left out: the purchases are the expenses.',
     shown: Math.min(limit, rows.length),
     entries: rows.slice(0, limit).map(e => ({ date: e.date, kind: e.kind, description: e.description, category: e.category, paymentMethod: e.paymentMethod, amount: r(e.amount) })),
   };
+}
+
+export function cardsList(data: VaultData, asOf: ISODate = today()) {
+  return live(data.cards).map(c => {
+    const s = cardStatus(c, data.entries, asOf);
+    return { name: c.name, holder: ownerName(data, c.ownerId), stillToPay: r(s.bill), dueOn: s.bill.gt(0) ? s.dueDate : null, overdue: s.overdue, spentSinceBill: r(s.next), nextBillOn: s.nextBillDate, owedInAll: r(s.owed) };
+  });
 }
 
 export function loansList(data: VaultData, asOf: ISODate = today()) {

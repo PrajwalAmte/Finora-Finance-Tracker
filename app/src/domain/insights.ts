@@ -1,6 +1,7 @@
 import { D, type Decimal, ZERO } from './money';
 import { addMonths, daysBetween, financialYear, formatDay, monthKey, monthStart, stampDate, today, type ISODate } from './dates';
 import { live } from './records';
+import { cardStatus } from './cards';
 import { depositOn } from './deposits';
 import type { Position } from './portfolio';
 import { dueInstallments } from './sips';
@@ -69,6 +70,17 @@ export function insights(data: VaultData, positions: Position[], { asOf = today(
         route: '/invest',
       });
     }
+  }
+
+  for (const card of live(data.cards)) {
+    const s = cardStatus(card, data.entries, asOf);
+    if (!s.overdue) continue;
+    out.push({
+      key: `card-overdue-${card.id}-${s.dueDate}`, severity: 'ALERT',
+      title: `${card.name} bill was due on ${formatDay(s.dueDate, 'd MMM')}`,
+      body: `${fmt(s.bill)} is not marked as paid. If you paid it, tap to record it.`,
+      route: `/spend/cards/${card.id}`,
+    });
   }
 
   for (const loan of live(data.loans)) {

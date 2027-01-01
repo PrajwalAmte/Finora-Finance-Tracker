@@ -2,6 +2,7 @@ import { addDays, monthlyOccurrences, stampDate, today, type ISODate } from './d
 import { create, live, upsertMany } from './records';
 import { dec } from './money';
 import { SELF_OWNER_ID } from '../vault/schema';
+import { CREDIT_CARD } from './cards';
 import { catchUpLoan } from './loans';
 import { catchUpSip } from './sips';
 import { monthlyPayments } from './deposits';
@@ -60,8 +61,10 @@ export function catchUp(data: VaultData, asOf: ISODate = today()): { data: Vault
   // Home show them. Ids are deterministic, and a deleted entry is never brought back.
   const known = new Set(next.entries.map(e => e.id));
   const entries: Entry[] = [];
+  const cards = new Set(live(next.cards).map(c => c.id));
   for (const r of live(next.recurring)) {
     if (!r.active) continue;
+    const cardId = r.cardId && cards.has(r.cardId) ? r.cardId : undefined;
     const from = stampDate(r.createdAt);
     const month = (d: ISODate) => d.slice(0, 7);
     for (const date of monthlyOccurrences(r.dayOfMonth, addDays(from, -1), asOf)) {
@@ -72,7 +75,7 @@ export function catchUp(data: VaultData, asOf: ISODate = today()): { data: Vault
       const logged = live(next.entries).some(e => e.kind === kind && e.category === r.category && month(e.date) === month(date) && !e.recurringId);
       if (logged) continue;
       entries.push({
-        ...create<Entry>({ ownerId: SELF_OWNER_ID, kind, date, amount: dec(r.amount), description: r.name, category: r.category, paymentMethod: next.settings.paymentMethods[0] ?? 'Bank', source: 'RECURRING', recurringId: r.id }),
+        ...create<Entry>({ ownerId: SELF_OWNER_ID, kind, date, amount: dec(r.amount), description: r.name, category: r.category, paymentMethod: cardId ? CREDIT_CARD : next.settings.paymentMethods[0] ?? 'Bank', cardId, source: 'RECURRING', recurringId: r.id }),
         id,
       });
     }

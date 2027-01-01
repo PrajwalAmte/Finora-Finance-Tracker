@@ -7,6 +7,7 @@ import type { TaxReport } from '../domain/tax/capitalGains';
 import { RULES_VERSION } from '../domain/tax/rules';
 import type { VaultData } from '../domain/types';
 import { netWorth } from '../domain/networth';
+import { cardStatus } from '../domain/cards';
 
 const n = (v: { toNumber(): number } | string | undefined) => (v === undefined ? '' : typeof v === 'string' ? Number(v) : Math.round(v.toNumber() * 100) / 100);
 
@@ -30,10 +31,18 @@ export function excelReport(data: VaultData, positions: Position[]): Uint8Array 
     Amount: n(t.amount), Charges: n(t.charges), Estimated: t.estimated ? 'yes' : '',
   })));
 
+  const cards = live(data.cards);
+  const cardNames = new Map(cards.map(c => [c.id, c.name]));
   add('Spending', live(data.entries).sort((a, b) => b.date.localeCompare(a.date)).map(e => ({
-    Date: e.date, Type: e.kind, Description: e.description, Category: e.category, 'Paid by': e.paymentMethod,
+    Date: e.date, Type: e.kind, Description: e.description, Category: e.category,
+    'Paid by': e.kind === 'CARD_PAYMENT' ? '' : e.paymentMethod, Card: cardNames.get(e.cardId ?? '') ?? '',
     Amount: n(e.amount), Owner: owners.get(e.ownerId) ?? '',
   })));
+
+  add('Credit cards', cards.map(c => {
+    const s = cardStatus(c, data.entries);
+    return { Name: c.name, 'Bill day': c.billDay, 'Due day': c.dueDay, 'Still to pay': n(s.bill), 'Due on': s.bill.gt(0) ? s.dueDate : '', 'Since the bill': n(s.next), Owed: n(s.owed) };
+  }));
 
   add('Loans', live(data.loans).map(l => ({
     Name: l.name, Lender: l.lender ?? '', Principal: n(l.principal), 'Rate %': n(l.annualRate), EMI: n(l.emi),
@@ -137,6 +146,8 @@ export async function emergencyPdf(data: VaultData, positions: Position[], passw
     ]));
   section('Loans', ['Owner', 'Loan', 'Lender', 'Account', 'EMI', 'EMI day', 'Outstanding'],
     live(data.loans).filter(l => !l.closedAt).map(l => [owners.get(l.ownerId) ?? '', l.name, l.lender ?? '', l.accountRef ?? '', inr(l.emi), l.emiDay, inr(l.balance)]));
+  section('Credit cards', ['Owner', 'Card', 'Bill day', 'Due day', 'Owed'],
+    live(data.cards).map(c => [owners.get(c.ownerId) ?? '', c.name, c.billDay, c.dueDay, inr(cardStatus(c, data.entries).owed)]));
   section('Running SIPs', ['SIP', 'Amount', 'Debit day', 'Since'],
     live(data.sips).filter(s => s.status === 'ACTIVE').map(s => [s.name, inr(s.amount), s.dayOfMonth, s.startDate]));
   section('Regular payments', ['Name', 'Type', 'Amount', 'Day'],

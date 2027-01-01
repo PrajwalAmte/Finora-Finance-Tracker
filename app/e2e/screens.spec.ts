@@ -36,7 +36,7 @@ test('hiding amounts hides them on every screen', async ({ app, page }) => {
     await expect(app.button('Show amounts')).toBeVisible();
     await expect(main, tab).not.toContainText(amount);
   }
-  for (const [tab, row] of [['Invest', /Parag|Nifty|Infosys|HDFC/], ['Loans', /loan/i]] as const) {
+  for (const [tab, row] of [['Invest', /Parag|Nifty|Infosys|HDFC/], ['Spend', /^HDFC Millennia/], ['Loans', /loan/i]] as const) {
     await app.tab(tab);
     await main.getByRole('button', { name: row }).first().click();
     await expect(app.button('Delete')).toBeVisible();

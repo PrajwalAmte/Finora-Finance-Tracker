@@ -37,6 +37,7 @@ export function emptyVault(deviceId: string, ownerName = 'Me'): VaultData {
     sips: [],
     loans: [],
     loanEvents: [],
+    cards: [],
     entries: [],
     recurring: [],
     goals: [],

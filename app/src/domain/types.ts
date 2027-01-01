@@ -143,7 +143,8 @@ export interface LoanEvent extends Base {
   auto?: boolean;
 }
 
-export type EntryKind = 'EXPENSE' | 'INCOME';
+/** A card payment only clears what is owed on a card: what was bought with the card is the spending. */
+export type EntryKind = 'EXPENSE' | 'INCOME' | 'CARD_PAYMENT';
 type EntrySource = 'MANUAL' | 'QUICK_ADD' | 'IMPORT' | 'RECURRING';
 
 export interface Entry extends Base {
@@ -154,19 +155,36 @@ export interface Entry extends Base {
   description: string;
   category: string;
   paymentMethod: string;
+  /** The credit card used, or for a card payment the card it pays. */
+  cardId?: string;
   source: EntrySource;
   /** Identifies the statement row this came from, so importing it again adds nothing. */
   sourceRef?: string;
+  /** The monthly bill or loan this pays. Safe to spend already sets that money aside. */
   recurringId?: string;
+}
+
+export interface Card extends Base {
+  ownerId: string;
+  name: string;
+  /** Day of the month the bill is made, and the day it has to be paid by. */
+  billDay: number;
+  dueDay: number;
+  /** What the bank said on `asOf` was still to pay on the bill of `billDate`. Everything after it comes from entries. */
+  due: Dec;
+  billDate: ISODate;
+  asOf: ISODate;
 }
 
 export interface Recurring extends Base {
   name: string;
-  kind: EntryKind;
+  kind: 'EXPENSE' | 'INCOME';
   amount: Dec;
   dayOfMonth: number;
   category: string;
   active: boolean;
+  /** Charged to this credit card every month. */
+  cardId?: string;
 }
 
 export interface Goal extends Base {
@@ -185,6 +203,8 @@ export interface MerchantRule extends Base {
   key: string;
   category: string;
   paymentMethod?: string;
+  /** Set when the person corrected whether this is a card payment. */
+  kind?: EntryKind;
   hits: number;
 }
 
@@ -239,6 +259,7 @@ export interface VaultData {
   sips: Sip[];
   loans: Loan[];
   loanEvents: LoanEvent[];
+  cards: Card[];
   entries: Entry[];
   recurring: Recurring[];
   goals: Goal[];
@@ -254,5 +275,5 @@ export type CollectionName = {
 
 export const COLLECTIONS: CollectionName[] = [
   'owners', 'holdings', 'txns', 'sips', 'loans', 'loanEvents',
-  'entries', 'recurring', 'goals', 'merchantRules', 'snapshots',
+  'cards', 'entries', 'recurring', 'goals', 'merchantRules', 'snapshots',
 ];

@@ -3,7 +3,10 @@ import { useNavigate } from 'react-router-dom';
 import { ChevronLeft, ChevronRight, FileUp, Plus, Search, Wallet } from 'lucide-react';
 import { Button } from '../components/Button';
 import { PieChart } from '../components/PieChart';
-import { Chip, Empty, IconButton, List, Money, Panel, PrivacyToggle, Row, Screen, Section, Stat, usePrivacy } from '../components/kit';
+import { Chip, Empty, IconButton, List, Money, Panel, PrivacyToggle, Screen, Section, Stat, usePrivacy } from '../components/kit';
+import { CardSheet } from '../components/CardSheet';
+import { CreditCards } from '../components/CreditCards';
+import { EntryRow } from '../components/EntryRow';
 import { EntrySheet } from '../components/EntrySheet';
 import { QuickAdd } from '../components/QuickAdd';
 import { useData } from '../vault';
@@ -12,7 +15,7 @@ import { addMonths, formatDay, monthKey, today } from '../../domain/dates';
 import { live } from '../../domain/records';
 import type { Entry } from '../../domain/types';
 import { day, tone } from '../format';
-import { categoryVisual, rowIcon } from '../visuals';
+import { useOpenParam } from '../openParam';
 
 export default function SpendPage() {
   const data = useData();
@@ -24,6 +27,8 @@ export default function SpendPage() {
   const [searching, setSearching] = useState(false);
   const [editing, setEditing] = useState<Entry | null>(null);
   const [adding, setAdding] = useState(false);
+  const [addingCard, setAddingCard] = useState(false);
+  useOpenParam(what => { if (what === 'card') setAddingCard(true); });
 
   const monthEntries = useMemo(() => live(data.entries).filter(e => monthKey(e.date) === month), [data.entries, month]);
   const spent = monthEntries.filter(e => e.kind === 'EXPENSE').reduce((s, e) => s.plus(D(e.amount)), ZERO);
@@ -91,6 +96,8 @@ export default function SpendPage() {
 
       <Button variant="secondary" fullWidth iconLeft={<FileUp size={16} />} onClick={() => navigate('/spend/import')}>Import bank statement</Button>
 
+      {isCurrent && !query && <CreditCards onAdd={() => setAddingCard(true)} />}
+
       {byCategory.length > 1 && (
         <div className="flex gap-2 overflow-x-auto -mx-4 px-4 no-scrollbar">
           <Chip active={!category} onClick={() => setCategory(null)}>All</Chip>
@@ -104,16 +111,14 @@ export default function SpendPage() {
         byDay.map(([date, entries]) => (
           <Section key={date} title={day(date, 'EEE, dd MMM')} action={<span className="text-xs text-neutral-500"><Money value={entries.filter(e => e.kind === 'EXPENSE').reduce((s, e) => s.plus(D(e.amount)), ZERO)} /></span>}>
             <List>
-              {entries.map(e => (
-                <Row key={e.id} onClick={() => setEditing(e)} {...rowIcon(categoryVisual(e.category, e.kind === 'INCOME'))} title={e.description} subtitle={`${e.category} · ${e.paymentMethod}`}
-                  trailing={<Money value={e.kind === 'INCOME' ? e.amount : D(e.amount).neg()} className={e.kind === 'INCOME' ? 'text-success-600' : ''} />} />
-              ))}
+              {entries.map(e => <EntryRow key={e.id} entry={e} onClick={() => setEditing(e)} />)}
             </List>
           </Section>
         ))
       )}
 
       <EntrySheet open={adding || !!editing} onClose={() => { setAdding(false); setEditing(null); }} entry={editing ?? undefined} />
+      <CardSheet open={addingCard} onClose={() => setAddingCard(false)} />
     </Screen>
   );
 }

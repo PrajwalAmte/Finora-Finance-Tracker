@@ -49,7 +49,8 @@ export interface ParsedBankTxn {
   date: ISODate;
   narration: string;
   amount: string;
-  kind: EntryKind;
+  /** Which way the money moved on this statement. */
+  kind: Exclude<EntryKind, 'CARD_PAYMENT'>;
   balance?: string;
   /** What Finora made of this row before it read CSV dates the Indian way, when that was different. */
   misread?: ParsedBankTxn;

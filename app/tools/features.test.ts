@@ -33,6 +33,7 @@ describe('features', () => {
     expect(ids('tax')).toEqual(expect.arrayContaining(['gains', 'harvest']));
     expect(ids('budget')).toEqual(['safe']);
     expect(ids('nominee')).toEqual(['emergency']);
+    expect(ids('credit card')).toEqual(['cards']);
     expect(ids('zerodha')).toEqual(['import']);
     expect(ids('  ')).toEqual([]);
   });

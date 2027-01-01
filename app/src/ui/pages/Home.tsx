@@ -174,12 +174,13 @@ export const HomePage: React.FC = () => {
 
       <Section title="Next 7 days" action={<button className="text-[13px] font-semibold text-primary-600" onClick={() => navigate('/plan')}>Calendar</button>}>
         {next.length === 0 ? (
-          <Panel className="p-4 text-sm text-neutral-500 dark:text-neutral-400 flex gap-3 items-center"><CalendarClock size={18} className="shrink-0" /> Nothing due. EMIs, SIPs and bills you add show up here.</Panel>
+          <Panel className="p-4 text-sm text-neutral-500 dark:text-neutral-400 flex gap-3 items-center"><CalendarClock size={18} className="shrink-0" /> Nothing due. EMIs, SIPs, bills and card dues you add show up here.</Panel>
         ) : (
           <List>
             {next.map(i => (
               <Row
                 key={`${i.kind}-${i.refId}-${i.date}`}
+                onClick={i.kind === 'CARD' ? () => navigate(`/spend/cards/${i.refId}`) : undefined}
                 {...rowIcon(calendarVisual(i.kind))}
                 title={i.title}
                 subtitle={`${day(i.date, 'EEE, dd MMM')} · ${CALENDAR_LABEL[i.kind]}`}

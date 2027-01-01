@@ -3,9 +3,9 @@ import { create } from '../../src/domain/records';
 import { buy, holding, vault } from '../../src/domain/testFixtures';
 import { createKeyring, encryptExport, encryptVault, importDataKey } from '../../src/vault/crypto';
 import { encodeCloudFile } from '../../src/cloud/format';
-import type { Entry, Loan } from '../../src/domain/types';
+import type { Card, Entry, Loan } from '../../src/domain/types';
 import { openVaultBytes } from './vaultFile';
-import { holdingsList, loansList, overview, prepare, spending, transactions, upcomingMoney } from './queries';
+import { cardsList, holdingsList, loansList, overview, prepare, spending, transactions, upcomingMoney } from './queries';
 
 const ASOF = '2026-11-18';
 
@@ -65,6 +65,15 @@ describe('queries', () => {
     const t = transactions(data, { search: 'chai' });
     expect(t.matched).toBe(1);
     expect(transactions(data, { limit: 1 }).entries).toHaveLength(1);
+  });
+
+  it('reports what is owed on a card, and keeps the payment out of the totals', () => {
+    const card = create<Card>({ ownerId: 'self', name: 'SBI Cashback', billDay: 10, dueDay: 28, due: '4000', billDate: '2026-11-10', asOf: '2026-11-12' });
+    const on = (kind: Entry['kind'], amount: string) => create<Entry>({ ownerId: 'self', kind, date: '2026-11-15', amount, description: 'SBI', category: 'x', paymentMethod: 'Credit Card', cardId: card.id, source: 'MANUAL' });
+    const withCard = { ...data, cards: [card], entries: [...data.entries, on('EXPENSE', '500'), on('CARD_PAYMENT', '1500')] };
+    expect(cardsList(withCard, ASOF)).toEqual([{ name: 'SBI Cashback', holder: 'Me', stillToPay: 2500, dueOn: '2026-11-28', overdue: false, spentSinceBill: 500, nextBillOn: '2026-12-10', owedInAll: 3000 }]);
+    expect(spending(withCard, '2026-11').spent).toBe(2000);
+    expect(transactions(withCard, { search: 'sbi' })).toMatchObject({ matched: 2, total: -500 });
   });
 
   it('shows a loan whose repayment has not started', () => {

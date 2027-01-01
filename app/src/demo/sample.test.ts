@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
+import { cardStatus } from '../domain/cards';
 import { catchUp } from '../domain/catchUp';
 import { setClock, today } from '../domain/dates';
 import { insights } from '../domain/insights';
@@ -27,6 +28,8 @@ describe('sampleVault', () => {
       expect(live(data.entries).some(e => e.kind === 'INCOME')).toBe(true);
       expect(upcoming(data, 30).length).toBeGreaterThan(0);
       expect(safeToSpend(data).safe.gt(0)).toBe(true);
+      const owed = cardStatus(data.cards[0], data.entries);
+      expect(owed.owed.gt(0) && owed.next.gte(0) && !owed.overdue).toBe(true);
       expect([...data.txns, ...data.entries].every(r => r.date <= today())).toBe(true);
 
       // Tips are believable: only the one-off purchase may look like a spike, and there is always one tip to show.

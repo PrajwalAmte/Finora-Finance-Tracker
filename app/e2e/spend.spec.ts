@@ -66,7 +66,7 @@ test('importing an old CSV again corrects the dates the released version got wro
   await expect(main).toContainText('An earlier import saved 2 of these with a wrong date.');
   await expect(main).toContainText('was 11 Mar');
   await app.button('Correct 2').click();
-  await app.told('2 dates corrected');
+  await app.told('2 corrected');
   await expect(page.getByRole('heading', { name: 'Spend', level: 1 })).toBeVisible();
 
   await page.goto('/#/search');

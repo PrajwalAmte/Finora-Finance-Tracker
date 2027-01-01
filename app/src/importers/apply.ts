@@ -1,9 +1,12 @@
 import { D, Decimal, dec, price, units } from '../domain/money';
-import { addDays, daysBetween, today, type ISODate } from '../domain/dates';
+import { addDays, daysBetween, monthKey, today, type ISODate } from '../domain/dates';
 import { create, live, stableHash, touch, tombstone, upsertMany } from '../domain/records';
 import { computePosition } from '../domain/portfolio';
+import { CARD_PAYMENT, cardPaid } from '../domain/cards';
+import { isMonthlyPayment } from '../domain/deposits';
+import { calendar } from '../domain/planner/calendar';
 import type { Entry, Holding, Sip, TaxClass, Txn, VaultData } from '../domain/types';
-import { learn, suggestCategory } from '../capture/categorize';
+import { isCardBill, isCardStatement, learn, suggestCategory, suggestKind } from '../capture/categorize';
 import type { NavLookup } from '../market/amfi';
 import { isinOf, symbolOf } from '../market/isin';
 import type { ParsedBankTxn, ParsedHolding, ParsedTxn, StatementPreview } from './types';
@@ -495,11 +498,20 @@ export function applyStatement(
 }
 
 export interface BankRow extends ParsedBankTxn {
+  /** `CARD_PAYMENT` makes the entry a card payment, whichever way the money moved. */
   category: string;
   sourceRef: string;
   duplicate: boolean;
+  /** Finora took this for a credit card bill being paid. */
+  paysCard: boolean;
+  /** The card it pays, when that is clear. */
+  cardId?: string;
+  /** The loan this is the EMI of. */
+  recurringId?: string;
   /** The entry an earlier import made from this row, with a wrong date. */
   misdated?: Entry;
+  /** The entry that counts this card payment as spending or income. */
+  miscounted?: Entry;
   /** The user changed the suggested category, so the choice is worth learning. */
   edited?: boolean;
 }
@@ -514,6 +526,35 @@ function bankRefs(rows: ParsedBankTxn[]): string[] {
     const n = (seen.get(rowText(r)) ?? 0) + 1;
     seen.set(rowText(r), n);
     return bankRef(n > 1 ? `${rowText(r)}|${n}` : rowText(r));
+  });
+}
+
+const near = (a: { date: ISODate }, b: { date: ISODate }, days: number) => Math.abs(daysBetween(a.date, b.date)) <= days;
+
+const INVESTING = /\b(sip|nach|ach|ecs|e?-?mandate|auto ?pay|mutual|funds?|mf|bse|nse|iccl|clearing|cams\w*|kfin\w*|zerodha|coin|groww|upstox|kuvera|rd|ppf|deposit)\b/i;
+
+/**
+ * Money Finora already counts by itself, for each row that is that money leaving the bank: an EMI of
+ * a loan, or an SIP or monthly deposit payment. Each one is matched once, within 5 days of its date.
+ */
+function plannedPayments(data: VaultData, rows: ParsedBankTxn[]): ({ emiOf?: string } | undefined)[] {
+  const dates = rows.map(r => r.date).sort();
+  if (dates.length === 0) return [];
+  const planned = new Map<string, { date: ISODate; amount: Decimal; emiOf?: string }>();
+  for (const t of live(data.txns)) {
+    if (t.kind === 'BUY' && (t.sipId || isMonthlyPayment(t))) planned.set(`${t.sipId ?? t.holdingId}-${monthKey(t.date)}`, { date: t.date, amount: D(t.amount) });
+  }
+  for (const i of calendar(data, addDays(dates[0], -6), addDays(dates[dates.length - 1], 5))) {
+    if (i.kind === 'EMI' || i.kind === 'SIP' || i.kind === 'DEPOSIT') planned.set(`${i.refId}-${monthKey(i.date)}`, { date: i.date, amount: i.amount, emiOf: i.kind === 'EMI' ? i.refId : undefined });
+  }
+  return rows.map(r => {
+    if (r.kind !== 'EXPENSE') return undefined;
+    for (const [key, p] of planned) {
+      if (!near(p, r, 5) || p.amount.minus(D(r.amount)).abs().gt(1) || !(p.emiOf || INVESTING.test(r.narration))) continue;
+      planned.delete(key);
+      return p;
+    }
+    return undefined;
   });
 }
 
@@ -540,34 +581,56 @@ export function prepareBankRows(data: VaultData, rows: ParsedBankTxn[]): BankRow
   const misdated = rows.map((r, i) => (!byRef.has(refs[i]) && misread[i]?.date !== r.date && misread[i]?.date === r.misread?.date ? misread[i] : undefined));
   const moving = new Set(misdated);
   const others = existing.filter(e => e.source !== 'MANUAL' && !moving.has(e));
+  const planned = plannedPayments(data, rows);
+  const from = isCardStatement(rows) ? 'CARD' : 'BANK';
   return rows.map((r, i) => {
     const wrong = misdated[i];
-    const nearDup = others.some(e => e.kind === r.kind && e.amount === r.amount && Math.abs(daysBetween(e.date, r.date)) <= 1);
+    const kind = suggestKind(data, r.narration, r.kind, r.date, from);
+    const paysCard = kind === 'CARD_PAYMENT';
+    // Both the bank's and the card's statement show a bill being paid, up to a few days apart.
+    const recorded = (paysCard || r.kind === 'EXPENSE') && existing.some(e => e.kind === 'CARD_PAYMENT' && e.amount === r.amount && near(e, r, 3));
+    const own = byRef.get(refs[i]);
+    const miscounted = paysCard && !wrong && !recorded
+      ? [own, ...existing.filter(e => e.kind === 'EXPENSE' && e.amount === r.amount && near(e, r, 3) && isCardBill(e.description))].find(e => e && !claimed.has(e))
+      : undefined;
+    if (miscounted) claimed.add(miscounted);
+    // A monthly bill is added on its usual day, which can be a few days before or after it was paid.
+    const nearDup = !paysCard && others.some(e => e.kind === r.kind && e.amount === r.amount && near(e, r, e.source === 'RECURRING' ? 5 : 1));
     return {
-      ...r, category: wrong?.category ?? suggestCategory(data, r.narration, r.kind).category, sourceRef: refs[i], misdated: wrong,
-      duplicate: !wrong && (byRef.has(refs[i]) || !!misread[i] || nearDup),
+      ...r, sourceRef: refs[i], misdated: wrong, miscounted, paysCard,
+      category: paysCard ? CARD_PAYMENT : wrong?.category ?? suggestCategory(data, r.narration, kind).category,
+      cardId: paysCard ? cardPaid(data, r.narration, r.amount, r.date)?.id : undefined,
+      recurringId: planned[i]?.emiOf,
+      duplicate: !wrong && !miscounted && (!!own || !!misread[i] || nearDup || recorded || (!!planned[i] && !planned[i]?.emiOf)),
     };
   });
 }
 
-export function applyBankRows(data: VaultData, rows: BankRow[], opts: { ownerId: string; paymentMethod: string }): { data: VaultData; added: number; corrected: number } {
+/** `cardId` is for a card's own statement. */
+export function applyBankRows(data: VaultData, rows: BankRow[], opts: { ownerId: string; paymentMethod: string; cardId?: string }): { data: VaultData; added: number; corrected: number } {
   let next = data;
   let corrected = 0;
   const entries: Entry[] = [];
   for (const r of rows) {
-    const wrong = r.misdated && live(data.entries).find(e => e.id === r.misdated?.id);
+    const current = (e?: Entry) => e && live(data.entries).find(x => x.id === e.id);
+    const paysCard = r.category === CARD_PAYMENT;
+    const what = paysCard ? { kind: 'CARD_PAYMENT' as const, category: CARD_PAYMENT, cardId: opts.cardId ?? r.cardId } : { kind: r.kind, category: r.category };
+    const wrong = current(r.misdated), counted = current(r.miscounted);
     if (wrong) {
       // A new id, as if it had been read correctly the first time: ids come from the row's own date.
-      entries.push(tombstone(wrong), { ...touch(wrong, { date: r.date, category: r.category, sourceRef: r.sourceRef }), id: r.sourceRef });
+      entries.push(tombstone(wrong), { ...touch(wrong, { ...what, date: r.date, sourceRef: r.sourceRef }), id: r.sourceRef });
+      corrected++;
+    } else if (counted && paysCard) {
+      entries.push(touch(counted, what));
       corrected++;
     } else {
       entries.push(create<Entry>({
-        id: r.sourceRef, ownerId: opts.ownerId, kind: r.kind, date: r.date, amount: r.amount,
-        description: r.narration.slice(0, 120), category: r.category, paymentMethod: opts.paymentMethod,
+        id: r.sourceRef, ownerId: opts.ownerId, date: r.date, amount: r.amount, description: r.narration.slice(0, 120),
+        paymentMethod: opts.paymentMethod, cardId: opts.cardId, recurringId: paysCard ? undefined : r.recurringId, ...what,
         source: 'IMPORT', sourceRef: r.sourceRef,
       }));
     }
-    if (r.edited) next = learn(next, r.narration, r.category);
+    if (r.edited) next = learn(next, r.narration, r.category, undefined, paysCard === r.paysCard ? undefined : what.kind);
   }
   return { data: { ...next, entries: upsertMany(next.entries, entries) }, added: rows.length - corrected, corrected };
 }

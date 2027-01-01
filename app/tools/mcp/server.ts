@@ -14,7 +14,7 @@ import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { z } from 'zod';
 import type { VaultData } from '../../src/domain/types';
 import { readVaultFile } from './vaultFile';
-import { capitalGains, goalsList, holdingsList, loansList, overview, prepare, sipsList, spending, transactions, upcomingMoney } from './queries';
+import { capitalGains, cardsList, goalsList, holdingsList, loansList, overview, prepare, sipsList, spending, transactions, upcomingMoney } from './queries';
 
 const file = process.env.FINORA_FILE;
 const secret = process.env.FINORA_PASSPHRASE;
@@ -55,11 +55,12 @@ tool('finora_holdings', 'Investments with units, cost, current value, gain and X
   { owner: z.string().optional(), type: z.string().optional(), includeSold: z.boolean().optional() }, (d, a) => holdingsList(d, a));
 tool('finora_spending', 'Spending, income and SIP investing for one month, by category, with the five largest expenses.',
   { month: z.string().regex(/^\d{4}-\d{2}$/, 'YYYY-MM').optional() }, (d, a) => spending(d, a.month));
-tool('finora_transactions', 'Search income and expense entries by date range, category, kind or text. Returns at most 200 rows.',
-  { from: date.optional(), to: date.optional(), category: z.string().optional(), kind: z.enum(['EXPENSE', 'INCOME']).optional(), search: z.string().optional(), limit: z.number().int().min(1).max(200).optional() },
+tool('finora_transactions', 'Search income, expense and credit card payment entries by date range, category, kind or text. Returns at most 200 rows.',
+  { from: date.optional(), to: date.optional(), category: z.string().optional(), kind: z.enum(['EXPENSE', 'INCOME', 'CARD_PAYMENT']).optional(), search: z.string().optional(), limit: z.number().int().min(1).max(200).optional() },
   (d, a) => transactions(d, a));
+tool('finora_cards', 'Credit cards: still to pay on the last bill, its due date, spent since, and the total owed. Not part of net worth.', {}, d => cardsList(d));
 tool('finora_loans', 'Loans: outstanding, rate, EMI, months left, interest still to pay, and whether repayment has started (moratorium).', {}, d => loansList(d));
-tool('finora_upcoming', 'Money going out and coming in over the next N days (EMIs, SIPs, monthly deposits, bills, salary).',
+tool('finora_upcoming', 'Money going out and coming in over the next N days (EMIs, SIPs, monthly deposits, bills, credit card dues, salary).',
   { days: z.number().int().min(1).max(120).optional() }, (d, a) => upcomingMoney(d, a.days ?? 30));
 tool('finora_sips', 'Active and paused SIPs.', {}, d => sipsList(d));
 tool('finora_goals', 'Goals with target amount and date.', {}, d => goalsList(d));

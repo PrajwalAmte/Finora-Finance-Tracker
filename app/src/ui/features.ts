@@ -1,5 +1,5 @@
 import {
-  ArrowLeftRight, CalendarClock, Cloud, EyeOff, FileSpreadsheet, FileUp, HardDriveDownload, HeartHandshake, Landmark, LineChart, PiggyBank,
+  ArrowLeftRight, CalendarClock, Cloud, CreditCard, EyeOff, FileSpreadsheet, FileUp, HardDriveDownload, HeartHandshake, Landmark, LineChart, PiggyBank,
   Receipt, Repeat, Scale, Scissors, Sparkles, Target, Users, Wallet,
 } from 'lucide-react';
 import { providers } from '../cloud/providers';
@@ -77,6 +77,11 @@ const FEATURES: Feature[] = [
     route: '/spend/import', words: 'net banking hdfc icici sbi axis kotak csv excel expense',
   },
   {
+    id: 'cards', group: 'Spending', icon: CreditCard, title: 'Track credit cards',
+    body: 'What you owe and when it is due. Paying the bill is not counted as spending again.',
+    route: '/spend?open=card', words: 'hdfc icici sbi axis amex cred bill payment dues pay',
+  },
+  {
     id: 'loans', group: 'Loans', icon: Landmark, title: 'Track loans',
     body: 'The balance updates itself on every EMI date.',
     route: '/loans', words: 'home car education personal outstanding schedule prepayment',
@@ -97,7 +102,7 @@ const FEATURES: Feature[] = [
   },
   {
     id: 'calendar', group: 'Planning', icon: CalendarClock, title: 'See what is due',
-    body: 'EMIs, SIPs, bills and income for the next 90 days.',
+    body: 'EMIs, SIPs, bills, card dues and income for the next 90 days.',
     route: '/plan', words: 'money calendar upcoming bill rent',
   },
   {

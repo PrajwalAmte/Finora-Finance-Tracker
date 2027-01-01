@@ -17,6 +17,7 @@ Forms are in `ui/components/*Sheet.tsx`, screens in `ui/pages/`, and the rules b
 | Capital gains tax, tax-free limit | `pages/Tax` | `domain/tax/` (`rules` holds the rates) |
 | One-line expenses | `components/QuickAdd` | `capture/quickAdd`, `capture/categorize` |
 | Bank statement import | `pages/ImportBank` | `importers/sheets`, `importers/apply` |
+| Credit cards | `components/CreditCards` on `pages/Spend`, `pages/Card` | `domain/cards` |
 | Loans | `pages/Loans`, `pages/Loan` | `domain/loans` |
 | Prepay or invest? | `pages/Simulator` | `domain/loans` |
 | Safe to spend, money calendar | `pages/Plan`, `pages/Home` | `domain/planner/calendar` |

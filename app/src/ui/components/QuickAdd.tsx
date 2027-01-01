@@ -4,8 +4,10 @@ import { ArrowUp, Sparkles } from 'lucide-react';
 import { parseQuickAdd } from '../../capture/quickAdd';
 import { create } from '../../domain/records';
 import { dec } from '../../domain/money';
+import { CARD_PAYMENT, cardPaid } from '../../domain/cards';
 import type { Entry } from '../../domain/types';
-import { learn, suggestCategory } from '../../capture/categorize';
+import { learn, suggestCategory, suggestKind } from '../../capture/categorize';
+import { cardName, choiceFor, readPaidWith } from '../paidWith';
 import { useData, useStore } from '../vault';
 import { EntrySheet, type EntryDraft } from './EntrySheet';
 import { toast } from '../toast';
@@ -22,8 +24,16 @@ export const QuickAdd: React.FC = () => {
   const [text, setText] = useState('');
   const [sheet, setSheet] = useState<EntryDraft | null>(null);
 
-  const parsed = useMemo(() => (text.trim() ? parseQuickAdd(text) : null), [text]);
+  const parsed = useMemo(() => {
+    if (!text.trim()) return null;
+    const p = parseQuickAdd(text);
+    return suggestKind(data, text, p.kind, p.date) === 'CARD_PAYMENT' ? { ...p, kind: 'CARD_PAYMENT' as const, description: 'Credit card bill', paymentMethod: undefined, cardId: cardPaid(data, text, p.amount, p.date)?.id } : p;
+  }, [text, data]);
   const suggestion = useMemo(() => (parsed?.description ? suggestCategory(data, parsed.description, parsed.kind) : null), [parsed, data]);
+  const paysCard = parsed?.kind === 'CARD_PAYMENT';
+  const method = parsed?.paymentMethod ?? suggestion?.paymentMethod;
+  const paidWith = parsed?.kind === 'CARD_PAYMENT' ? { paymentMethod: 'Other', cardId: parsed.cardId } : readPaidWith(data, choiceFor(data, method ?? 'UPI'));
+  const shownMethod = cardName(data, paidWith.cardId) ?? (paysCard ? undefined : parsed?.paymentMethod);
 
   const commit = () => {
     if (!parsed) return;
@@ -33,9 +43,12 @@ export const QuickAdd: React.FC = () => {
     }
     const entry = create<Entry>({
       ownerId: SELF_OWNER_ID, kind: parsed.kind, date: parsed.date, amount: dec(parsed.amount), description: parsed.description,
-      category: suggestion?.category ?? 'Other', paymentMethod: parsed.paymentMethod ?? suggestion?.paymentMethod ?? 'UPI', source: 'QUICK_ADD',
+      category: suggestion?.category ?? 'Other', ...paidWith, source: 'QUICK_ADD',
     });
-    store.update(d => learn({ ...d, entries: [...d.entries, entry] }, entry.description, entry.category, entry.paymentMethod), 'Quick add');
+    store.update(d => {
+      const next = { ...d, entries: [...d.entries, entry] };
+      return paysCard ? next : learn(next, entry.description, entry.category, entry.paymentMethod);
+    }, 'Quick add');
     toast.success(`${inr(entry.amount)} · ${entry.category}`, { label: 'Undo', onClick: () => store.undo() });
     setText('');
   };
@@ -56,12 +69,12 @@ export const QuickAdd: React.FC = () => {
       </form>
       {parsed && (
         <button onClick={() => setSheet({ ...parsed, category: suggestion?.category })} className="mt-2 w-full text-left px-4 text-xs text-neutral-500 dark:text-neutral-400 flex flex-wrap gap-x-2 animate-fade-in">
-          <span className={parsed.kind === 'INCOME' ? 'text-success-600' : ''}>{parsed.kind === 'INCOME' ? 'Income' : 'Expense'}</span>
+          <span className={parsed.kind === 'INCOME' ? 'text-success-600' : ''}>{paysCard ? CARD_PAYMENT : parsed.kind === 'INCOME' ? 'Income' : 'Expense'}</span>
           <span>·</span><span className="font-medium text-neutral-700 dark:text-neutral-300">{parsed.amount ? inr(parsed.amount) : 'no amount yet'}</span>
           {parsed.description && <><span>·</span><span>{parsed.description}</span></>}
-          {suggestion && <><span>·</span><span>{suggestion.category}{suggestion.learned ? ' (learned)' : ''}</span></>}
+          {suggestion && !paysCard && <><span>·</span><span>{suggestion.category}{suggestion.learned ? ' (learned)' : ''}</span></>}
           <span>·</span><span>{day(parsed.date, 'dd MMM')}</span>
-          {parsed.paymentMethod && <><span>·</span><span>{parsed.paymentMethod}</span></>}
+          {shownMethod && <><span>·</span><span>{shownMethod}</span></>}
           <span className="text-primary-600">Edit</span>
         </button>
       )}

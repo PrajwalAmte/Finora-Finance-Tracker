@@ -43,6 +43,9 @@
 | Quick add `uber 450 3 oct`, `+50k salary`, `₹99 netflix cc 01/10` | The right amount, date, method and category |
 | Change a Swiggy entry to another category, then add `swiggy 300` | The new entry uses your category |
 | Import a bank statement as Excel and as CSV | The same dates and amounts both times, matching the bank's |
+| Import a real month from your bank where you paid a card bill, an EMI and an SIP | The card bill says "Card payment", the SIP is unticked, and Safe to spend goes down only by the rest |
+| Import a credit card's own statement (Excel or CSV) | "Paid with" is already your card, and "Payment received" is not income |
+| Add a card, use it for a month, then compare with the bank's next bill | The same total, or Pay bill offers to add the difference |
 | Enter a loan from its sanction letter | The EMI matches within ₹1 |
 | Record a prepayment | Months left drops, the EMI stays |
 | Use Finora in two months in a row, then open Home | "Last month vs this month" shows both, with the days it compares. Net worth is investments + deposits + loans |

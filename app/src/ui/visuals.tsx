@@ -1,8 +1,9 @@
 import type React from 'react';
 import {
-  BadgeIndianRupee, Banknote, BookOpen, Briefcase, Bus, Car, Coins, Fuel, Gem, Gift, HeartPulse, Home, Landmark, LineChart,
+  BadgeIndianRupee, Banknote, BookOpen, Briefcase, Bus, Car, Coins, CreditCard, Fuel, Gem, Gift, HeartPulse, Home, Landmark, LineChart,
   PiggyBank, Plane, Popcorn, Receipt, RefreshCcw, Repeat, Scissors, ShoppingBag, ShoppingCart, Sparkles, TrendingUp, Utensils, Wallet, Zap,
 } from 'lucide-react';
+import { CARD_PAYMENT } from '../domain/cards';
 import type { CalendarKind } from '../domain/planner/calendar';
 import type { AssetType } from '../domain/types';
 
@@ -47,6 +48,7 @@ const CATEGORY: Record<string, Visual> = {
   Dividend: { icon: Coins, tile: TINTS.iris },
   Refund: { icon: RefreshCcw, tile: TINTS.sky },
   Gift: { icon: Gift, tile: TINTS.rose },
+  [CARD_PAYMENT]: { icon: CreditCard, tile: TINTS.slate },
 };
 
 export function categoryVisual(category: string, income = false): Visual {
@@ -72,6 +74,7 @@ const CALENDAR: Record<CalendarKind, Visual> = {
   SIP: { icon: Repeat, tile: TINTS.iris },
   DEPOSIT: ASSET.FD,
   BILL: { icon: Receipt, tile: TINTS.rose },
+  CARD: { icon: CreditCard, tile: TINTS.violet },
   INCOME: { icon: Banknote, tile: TINTS.emerald },
 };
 

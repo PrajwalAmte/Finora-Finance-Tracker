@@ -2,7 +2,7 @@ import type React from 'react';
 import { useEffect, useState } from 'react';
 import { Button } from './Button';
 import { SelectField, Sheet, TextField } from './kit';
-import { create, live, touch } from '../../domain/records';
+import { create, touch } from '../../domain/records';
 import type { Owner } from '../../domain/types';
 import { SELF_OWNER_ID } from '../../vault/schema';
 import { removeWithUndo } from '../actions';
@@ -17,7 +17,7 @@ export const OwnerSheet: React.FC<{ open: boolean; onClose: () => void; owner?: 
   const [name, setName] = useState('');
   const [relation, setRelation] = useState<Owner['relation']>('SPOUSE');
   useEffect(() => { if (open) { setName(owner?.name ?? ''); setRelation(owner?.relation ?? 'SPOUSE'); } }, [open, owner]);
-  const inUse = owner && (live(data.holdings).some(h => h.ownerId === owner.id) || live(data.loans).some(l => l.ownerId === owner.id));
+  const inUse = owner && [data.holdings, data.loans, data.cards].some(list => list.some(r => !r.deletedAt && r.ownerId === owner.id));
   const submit = () => {
     store.update(d => ({ ...d, owners: owner ? d.owners.map(o => (o.id === owner.id ? touch(o, { name: name.trim(), relation }) : o)) : [...d.owners, create<Owner>({ name: name.trim(), relation })] }));
     onClose();
@@ -29,7 +29,7 @@ export const OwnerSheet: React.FC<{ open: boolean; onClose: () => void; owner?: 
     </div>}>
       <TextField label="Name" value={name} onChange={setName} autoFocus />
       {owner?.id !== SELF_OWNER_ID && <SelectField label="Relation" value={relation} onChange={v => setRelation(v as Owner['relation'])} options={RELATIONS.map(r => ({ value: r, label: RELATION_LABEL[r] }))} />}
-      {inUse && <p className="text-xs text-neutral-500">Move or delete their holdings and loans before removing them.</p>}
+      {inUse && <p className="text-xs text-neutral-500">Move or delete their holdings, loans and cards before removing them.</p>}
       <p className="text-xs text-neutral-500">When you import their statement, choose their name. Their investments stay separate, and Family shows everyone’s together.</p>
     </Sheet>
   );

@@ -2,9 +2,10 @@ import { D, Decimal, ZERO } from '../money';
 import { addDays, monthEnd, monthStart, monthlyOccurrences, today, type ISODate } from '../dates';
 import { live } from '../records';
 import { monthlyDates } from '../deposits';
+import { cardStatus } from '../cards';
 import type { VaultData } from '../types';
 
-export type CalendarKind = 'EMI' | 'SIP' | 'DEPOSIT' | 'BILL' | 'INCOME';
+export type CalendarKind = 'EMI' | 'SIP' | 'DEPOSIT' | 'BILL' | 'CARD' | 'INCOME';
 
 interface CalendarItem {
   date: ISODate;
@@ -53,12 +54,24 @@ export function calendar(data: VaultData, from: ISODate, to: ISODate): CalendarI
     }
   }
 
-  return items.sort((a, b) => a.date.localeCompare(b.date) || Number(b.outflow) - Number(a.outflow));
+  return inOrder(items);
+}
+
+const inOrder = (items: CalendarItem[]) => items.sort((a, b) => a.date.localeCompare(b.date) || Number(b.outflow) - Number(a.outflow));
+
+/** Card bills are not in `calendar`: safe to spend already took off what was bought with the card. */
+function cardBills(data: VaultData, to: ISODate, asOf: ISODate): CalendarItem[] {
+  return live(data.cards).flatMap(card => {
+    const s = cardStatus(card, data.entries, asOf);
+    const item = (date: ISODate, title: string, amount: Decimal): CalendarItem => ({ date, kind: 'CARD', title, amount, refId: card.id, outflow: true });
+    return [item(s.dueDate, card.name, s.bill), item(s.nextDueDate, `${card.name} (so far)`, s.next)].filter(i => i.amount.gt(0) && i.date >= asOf && i.date <= to);
+  });
 }
 
 export function upcoming(data: VaultData, days: number, asOf: ISODate = today()): CalendarItem[] {
   // `days` days starting today: 30 days never reaches the same day next month.
-  return calendar(data, addDays(asOf, -1), addDays(asOf, days - 1));
+  const to = addDays(asOf, days - 1);
+  return inOrder([...calendar(data, addDays(asOf, -1), to), ...cardBills(data, to, asOf)]);
 }
 
 interface SafeToSpend {
@@ -77,7 +90,7 @@ interface SafeToSpend {
 /**
  * What you can still spend this month:
  *   income − every commitment due this month (EMIs, SIPs, bills) − discretionary spend so far − savings target.
- * Expenses recorded against a recurring bill are counted in commitments, not twice.
+ * Expenses recorded against a recurring bill or a loan are counted in commitments, not twice.
  */
 export function safeToSpend(data: VaultData, asOf: ISODate = today()): SafeToSpend {
   const start = monthStart(asOf);

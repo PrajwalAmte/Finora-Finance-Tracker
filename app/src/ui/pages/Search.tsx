@@ -1,13 +1,15 @@
 import type React from 'react';
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Landmark, LayoutGrid, LineChart, Repeat, Target, Wallet } from 'lucide-react';
+import { CreditCard, Landmark, LayoutGrid, LineChart, Repeat, Target, Wallet } from 'lucide-react';
 import { List, Money, Row, Screen, Section } from '../components/kit';
 import { FeatureRow } from '../components/FeatureList';
 import { featureRoute, searchFeatures } from '../features';
 import { EntrySheet } from '../components/EntrySheet';
 import { useData } from '../vault';
+import { cardStatus } from '../../domain/cards';
 import { live } from '../../domain/records';
+import type { DecInput } from '../../domain/money';
 import type { Entry } from '../../domain/types';
 import { day } from '../format';
 import { DEPOSIT_LABEL } from '../labels';
@@ -22,9 +24,10 @@ export default function SearchPage() {
     const s = q.trim().toLowerCase();
     if (s.length < 2) return [];
     const hit = (...fields: (string | undefined)[]) => fields.some(f => f?.toLowerCase().includes(s));
-    const out: { key: string; icon: React.ReactNode; title: string; subtitle: string; amount?: string; go: () => void }[] = [];
+    const out: { key: string; icon: React.ReactNode; title: string; subtitle: string; amount?: DecInput; go: () => void }[] = [];
     for (const h of live(data.holdings)) if (hit(h.name, h.symbol, h.isin, h.folio, h.deposit && DEPOSIT_LABEL[h.deposit.kind], h.deposit?.kind)) out.push({ key: h.id, icon: <LineChart size={18} />, title: h.name, subtitle: [h.deposit ? DEPOSIT_LABEL[h.deposit.kind] : 'Investment', h.broker].filter(Boolean).join(' · '), go: () => { void navigate(`/invest/${h.id}`); } });
     for (const l of live(data.loans)) if (hit(l.name, l.lender, l.accountRef)) out.push({ key: l.id, icon: <Landmark size={18} />, title: l.name, subtitle: 'Loan', amount: l.balance, go: () => { void navigate(`/loans/${l.id}`); } });
+    for (const c of live(data.cards)) if (hit(c.name)) out.push({ key: c.id, icon: <CreditCard size={18} />, title: c.name, subtitle: 'Credit card', amount: cardStatus(c, data.entries).owed, go: () => { void navigate(`/spend/cards/${c.id}`); } });
     for (const sp of live(data.sips)) if (hit(sp.name)) out.push({ key: sp.id, icon: <Repeat size={18} />, title: sp.name, subtitle: 'SIP', amount: sp.amount, go: () => { void navigate('/invest'); } });
     for (const g of live(data.goals)) if (hit(g.name)) out.push({ key: g.id, icon: <Target size={18} />, title: g.name, subtitle: 'Goal', go: () => { void navigate('/plan'); } });
     const entries = live(data.entries).filter(e => hit(e.description, e.category) || e.amount === s).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 50);

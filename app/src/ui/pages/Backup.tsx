@@ -15,7 +15,7 @@ import { strength } from '../labels';
 
 const LABELS: Record<string, string> = {
   owners: 'family members', holdings: 'holdings', txns: 'transactions', sips: 'SIPs', loans: 'loans', loanEvents: 'loan payments',
-  entries: 'expenses & income', recurring: 'regular payments', goals: 'goals', merchantRules: 'learned categories', snapshots: 'net-worth days',
+  cards: 'credit cards', entries: 'expenses & income', recurring: 'regular payments', goals: 'goals', merchantRules: 'learned categories', snapshots: 'net-worth days',
 };
 
 export default function BackupPage() {

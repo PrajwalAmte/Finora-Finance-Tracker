@@ -2,7 +2,7 @@ import { addDays, parseDate, toISODate, today, type ISODate } from '../domain/da
 import type { EntryKind } from '../domain/types';
 
 interface QuickAddResult {
-  kind: EntryKind;
+  kind: Exclude<EntryKind, 'CARD_PAYMENT'>;
   amount: string | null;
   date: ISODate;
   paymentMethod?: string;
@@ -79,7 +79,7 @@ function clampFuture(date: ISODate, asOf: ISODate): ISODate {
  */
 export function parseQuickAdd(text: string, asOf: ISODate = today()): QuickAddResult {
   const raw = text.trim();
-  let kind: EntryKind = 'EXPENSE';
+  let kind: QuickAddResult['kind'] = 'EXPENSE';
   let body = raw;
   if (body.startsWith('+')) {
     kind = 'INCOME';

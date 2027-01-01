@@ -21,6 +21,7 @@ const TaxPage = lazy(() => import('./pages/Tax'));
 const ImportStatementPage = lazy(() => import('./pages/ImportStatement'));
 const SpendPage = lazy(() => import('./pages/Spend'));
 const ImportBankPage = lazy(() => import('./pages/ImportBank'));
+const CardPage = lazy(() => import('./pages/Card'));
 const LoansPage = lazy(() => import('./pages/Loans'));
 const LoanPage = lazy(() => import('./pages/Loan'));
 const SimulatorPage = lazy(() => import('./pages/Simulator'));
@@ -103,6 +104,7 @@ const Unlocked: React.FC = () => (
           <Route path="/invest/:id" element={<HoldingPage />} />
           <Route path="/spend" element={<SpendPage />} />
           <Route path="/spend/import" element={<ImportBankPage />} />
+          <Route path="/spend/cards/:id" element={<CardPage />} />
           <Route path="/loans" element={<LoansPage />} />
           <Route path="/loans/:id" element={<LoanPage />} />
           <Route path="/loans/:id/simulate" element={<SimulatorPage />} />

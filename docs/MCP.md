@@ -63,6 +63,7 @@ The passphrase sits in that config file in plain text, so keep the file private.
 | `finora_holdings` | Each investment: units, cost, value, gain, XIRR. Filter by owner or type. |
 | `finora_spending` | One month: spent, income, SIPs invested, by category, largest expenses. |
 | `finora_transactions` | Search entries by dates, category, kind or text (up to 200 rows). |
+| `finora_cards` | What is owed on each credit card, and when the bill is due. |
 | `finora_loans` | Outstanding, rate, EMI, months left, interest to pay, moratorium status. |
 | `finora_upcoming` | Money going out and coming in over the next N days. |
 | `finora_sips`, `finora_goals` | Lists. |

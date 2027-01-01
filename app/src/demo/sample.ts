@@ -1,9 +1,10 @@
+import { CREDIT_CARD, cardStatus, lastBillDate, payBill } from '../domain/cards';
 import { catchUp } from '../domain/catchUp';
 import { addDays, addMonths, dayInMonth, nowStamp, today, type ISODate } from '../domain/dates';
 import { newLoanFields } from '../domain/loans';
 import { computePosition } from '../domain/portfolio';
 import { create } from '../domain/records';
-import type { Entry, Goal, Holding, Loan, Owner, Recurring, Sip, Snapshot, Txn, VaultData } from '../domain/types';
+import type { Card, Entry, Goal, Holding, Loan, Owner, Recurring, Sip, Snapshot, Txn, VaultData } from '../domain/types';
 import { emptyVault } from '../vault/schema';
 
 /**
@@ -68,7 +69,7 @@ const SPENDING: [number, string, string, string, number][] = [
 const stamp = (d: ISODate) => `${d}T08:00:00.000Z`;
 
 export function sampleVault(now: ISODate = today()): VaultData {
-  const data = emptyVault('sample', 'Rohan Mehta');
+  let data = emptyVault('sample', 'Rohan Mehta');
   data.owners.push(create<Owner>({ id: SPOUSE, name: 'Ananya Mehta', relation: 'SPOUSE' }));
 
   const holdingIds = HOLDINGS.map(f => {
@@ -127,6 +128,10 @@ export function sampleVault(now: ISODate = today()): VaultData {
     create<Goal>({ name: 'Trip to Japan', targetAmount: '300000', targetDate: addMonths(now, 20), inflationPct: '5', expectedReturnPct: '9', holdingIds: [holdingIds[0]], sipIds: [sipIds[0]] }),
   );
 
+  const firstBill = lastBillDate(18, addMonths(dayInMonth(now, 1), -3));
+  const card = create<Card>({ ownerId: 'self', name: 'HDFC Millennia', billDay: 18, dueDay: 5, due: '0', billDate: firstBill, asOf: firstBill });
+  data.cards.push(card);
+
   // Four months of spending, on days that have already passed. Tips compare a month with the three before it.
   for (const [monthsAgo, factor] of [[0, 1], [1, 1.08], [2, 0.94], [3, 1.03]]) {
     const first = addMonths(dayInMonth(now, 1), -monthsAgo);
@@ -134,8 +139,14 @@ export function sampleVault(now: ISODate = today()): VaultData {
       const date = dayInMonth(first, d);
       // The shoes are a one-off, so this month's shopping stands out the way a real splurge would.
       if (date > now || (monthsAgo > 0 && description === 'Running shoes')) continue;
-      data.entries.push(create<Entry>({ ownerId: 'self', kind: 'EXPENSE', date, amount: String(Math.round(amount * factor)), description, category, paymentMethod, source: 'MANUAL' }));
+      data.entries.push(create<Entry>({ ownerId: 'self', kind: 'EXPENSE', date, amount: String(Math.round(amount * factor)), description, category, paymentMethod, cardId: paymentMethod === CREDIT_CARD ? card.id : undefined, source: 'MANUAL' }));
     }
+  }
+
+  // Every card bill is paid in full on the day it is due.
+  for (let billed = addMonths(firstBill, 1); billed <= now; billed = addMonths(billed, 1)) {
+    const { bill, dueDate } = cardStatus(card, data.entries, billed);
+    if (dueDate <= now) data = payBill(data, card, { amount: bill, date: dueDate });
   }
 
   data.settings.monthlySavingsTarget = '10000';
